@@ -132,10 +132,6 @@ public final class MessagesManager implements MessageSource {
         if (values.isEmpty()) {
             return component;
         }
-        return component.replaceText(builder -> {
-            for (Map.Entry<String, String> entry : values.entrySet()) {
-                builder.matchLiteral(entry.getKey()).replacement(Component.text(entry.getValue()));
-            }
-        });
+        return MessageUtil.substitute(component, values);
     }
 }

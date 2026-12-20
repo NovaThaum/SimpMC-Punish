@@ -6,7 +6,7 @@
 
     <groupId>me.simpmc</groupId>
     <artifactId>simpmc-punish</artifactId>
-    <version>3.4.0</version>
+    <version>3.4.1</version>
     <packaging>jar</packaging>
 
     <name>SimpMC-Punish</name>

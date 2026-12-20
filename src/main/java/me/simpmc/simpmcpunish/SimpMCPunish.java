@@ -327,7 +327,6 @@ public final class SimpMCPunish extends JavaPlugin {
                     MessageUtil.parseTemplate("&8========================================"),
                     MessageUtil.parseTemplate("&cSimpMC-Punish &7v" + version),
                     MessageUtil.parseTemplate("&7专业 Minecraft 处罚管理系统"),
-                    MessageUtil.parseTemplate("&7作者: &eGPT5.5, Minecraft0122, SimpMC"),
                     MessageUtil.parseTemplate("&8========================================"));
         }
         for (Component line : lines) {

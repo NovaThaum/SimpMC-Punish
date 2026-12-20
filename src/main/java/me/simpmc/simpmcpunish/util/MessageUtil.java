@@ -1,8 +1,11 @@
 package me.simpmc.simpmcpunish.util;
 
+import java.util.Map;
 import java.util.regex.Matcher;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
@@ -77,6 +80,37 @@ public final class MessageUtil {
     /** Serialises a component back to a legacy {@code 0} string (item lore, config output). */
     public static String toLegacyString(Component component) {
         return component == null ? "" : LEGACY.serialize(component);
+    }
+
+    /**
+     * Replaces every placeholder in {@code values} in a single pass.
+     *
+     * <p>All tokens are combined into one regular expression so a plain text node
+     * containing several placeholders (for example {@code 第 {page}/{pages} 页})
+     * has every placeholder replaced. Values are inserted as literal components,
+     * therefore a value that happens to contain another token is not substituted
+     * again.</p>
+     */
+    public static Component substitute(Component component, Map<String, String> values) {
+        if (component == null) {
+            return Component.empty();
+        }
+        if (values == null || values.isEmpty()) {
+            return component;
+        }
+        StringBuilder regex = new StringBuilder();
+        for (String token : values.keySet()) {
+            if (regex.length() > 0) {
+                regex.append('|');
+            }
+            regex.append(Pattern.quote(token));
+        }
+        Pattern pattern = Pattern.compile(regex.toString());
+        return component.replaceText(builder -> builder.match(pattern)
+                .replacement((MatchResult match, TextComponent.Builder ignored) -> {
+                    String replacement = values.get(match.group());
+                    return Component.text(replacement == null ? "" : replacement);
+                }));
     }
 
     private static String translateAmpersandCodes(String message) {
