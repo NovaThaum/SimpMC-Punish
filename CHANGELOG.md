@@ -2,6 +2,21 @@
 
 本项目的版本更新遵循 [SimpMC-Punish 变更与版本规范](CONTRIBUTING.md)。
 
+## [3.5.0-legacy.1] - 2026-12-20
+
+### 1.8 兼容分支
+
+- 新增面向 **Spigot 1.8.8（PandaSpigot）** 的分支构建：编译目标从 Paper 1.21.1 切换为 Spigot 1.8.8，运行环境 Java 21+（已在 Java 25 上验证）。Paper/Folia 主线的 `3.4.0` 不受影响。
+- 移除 Adventure/MiniMessage、Paper/Folia API 与 FoliaLib 依赖；所有消息、GUI、断连提示改为 legacy `§` 颜色字符串，`messages.yml` 继续使用 `&` 格式。
+- 断开提示改用可配置的 `punishments.<类型>.screen`（1.8 无法通过 `String` 发送原版可翻译组件），保留 `{player}`、`{staff}`、`{reason}`、`{expires}` 占位符；`/kick` 使用 `punishments.kick.screen`。
+- 命令框架从 `acf-paper` 切换到 `acf-bukkit 0.5.1`；1.8 没有 `Bukkit.getCommandMap()`，自定义处罚命令改为通过反射获取 `CraftServer#getCommandMap()` 注册，失败时降级并记录日志。
+- 调度器改用 `BukkitScheduler`；1.8 没有 Folia 区域调度，`runForEntity*` 等接口退化为主线程调度，插件 API 与调用方保持不变。
+- 聊天监听改用 `AsyncPlayerChatEvent`，登录拒绝/踢出改为 `String`，玩家头颅改用 `SkullMeta#setOwner`（无法解析皮肤时显示默认头颅）。
+- 菜单材质支持现代名称到 1.8 `(Material, data)` 的映射（玻璃板、羊毛、陶瓦、染料、头颅、时钟、书与笔等），也接受 1.8 原名、`minecraft:` 命名空间与 `NAME:data` 写法。
+- 新增 `LegacyMaterial` 与 5 个映射单元测试；登录检查、缓存、审计、诊断、数据库与业务逻辑保持不变。
+- 版本号 `3.5.0-legacy.1`；Velocity 组件保持 `3.4.0` 不变（代理端与后端版本无关）。
+- 已知限制：1.8 CraftBukkit 会忽略 `PlayerKickEvent#setLeaveMessage`，退出提示抑制为尽力而为；ACF 内置通用提示在缺少中文语言包时可能显示英文；未在真实 PandaSpigot 服务端做启动冒烟测试（编译与 1.8 API 静态扫描通过）。
+
 ## [3.4.0] - 2026-12-20
 
 ### 安全

@@ -17,7 +17,7 @@ import me.simpmc.simpmcpunish.util.TimeUtil;
 /**
  * Punishment business logic: creation, lifting and cached reads.
  *
- * <p>Contains no Bukkit or Adventure types. Everything that touches the server
+ * <p>Contains no Bukkit or Minecraft text types. Everything that touches the server
  * (disconnect screens, kicks, notices) is delegated to
  * {@link PunishmentNotifier}; persistence goes through
  * {@link PunishmentRepository}; per-player serialisation goes through

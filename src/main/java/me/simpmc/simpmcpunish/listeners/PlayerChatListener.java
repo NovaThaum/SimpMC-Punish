@@ -2,7 +2,6 @@ package me.simpmc.simpmcpunish.listeners;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import io.papermc.paper.event.player.AsyncChatEvent;
 import java.net.InetSocketAddress;
 import java.util.Optional;
 import java.util.UUID;
@@ -19,6 +18,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 
 /**
  * Blocks chat from muted players.
@@ -55,7 +55,7 @@ public class PlayerChatListener implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = false)
-    public void onAsyncChat(AsyncChatEvent event) {
+    public void onAsyncChat(AsyncPlayerChatEvent event) {
         Player player = event.getPlayer();
         if (player.hasPermission(this.bypassPermission)) {
             return;
@@ -67,14 +67,12 @@ public class PlayerChatListener implements Listener {
         if (activeMute == null) {
             // Database failure and fail-closed is configured.
             event.setCancelled(true);
-            event.viewers().clear();
             return;
         }
         if (activeMute.isEmpty()) {
             return;
         }
         event.setCancelled(true);
-        event.viewers().clear();
         this.sendMuteNotice(player, activeMute.get());
     }
 

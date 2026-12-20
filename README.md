@@ -2,9 +2,15 @@
 
 SimpMC-Punish 是面向 Minecraft 服务器的处罚管理插件，作者为 GPT5.5、Minecraft0122、SimpMC。
 
+> **当前分支：`feature/1.8-compat`（版本 `3.5.0-legacy.1`）**
+>
+> 本分支把后端插件移植到 **Spigot 1.8.8（PandaSpigot）**，运行环境为 Java 21+（已在 Java 25 验证）。
+> 与 `main` 的 Paper/Folia 版本相比：不再支持 Paper/Folia 调度与 Adventure 富文本，所有消息使用 legacy `§` 颜色字符串；断连提示改用 `messages.yml` 中的文本模板。
+> Velocity 组件不受影响，仍与 `main` 的 `3.4.0` 共用同一套共享 MySQL 表结构。
+
 本仓库包含两个运行组件：
 
-- Paper/Folia 插件：负责处罚写入、管理命令、历史记录、菜单界面和数据库。
+- Spigot 1.8.8（PandaSpigot）插件：负责处罚写入、管理命令、历史记录、菜单界面和数据库。
 - Velocity 插件：只读共享 MySQL，负责全网封禁同步、后端 kick 处理和内嵌管理网页。
 
 ## 查看封禁列表
@@ -19,7 +25,7 @@ SimpMC-Punish 是面向 Minecraft 服务器的处罚管理插件，作者为 GPT
 
 ## 部署组件
 
-每个 Paper/Folia 后端服务器都需要安装 `SimpMC-Punish-<版本号>.jar`。Paper 端的配置、消息文件和默认 SQLite 数据文件保存在：
+每个 Spigot 1.8.8（PandaSpigot）后端服务器都需要安装 `SimpMC-Punish-<版本号>.jar`。后端插件的配置、消息文件和默认 SQLite 数据文件保存在：
 
 ```text
 plugins/SimpMC-Punish/
@@ -29,7 +35,7 @@ plugins/SimpMC-Punish/
 
 新配置默认使用 SQLite；已有配置显式选择 `mysql` 时保持不变，也不会自动将 MySQL 数据导入 SQLite。`data-wal` 和 `data-shm` 是 SQLite 运行期间可能生成的辅助文件，请勿手动删除。
 
-启用 Velocity 全网同步时，必须让所有 Paper 后端和 Velocity 组件连接同一个 MySQL 数据库；Velocity 组件只读该数据库，不会写入处罚记录。Velocity 只安装一份：
+启用 Velocity 全网同步时，必须让所有 1.8 后端和 Velocity 组件连接同一个 MySQL 数据库；Velocity 组件只读该数据库，不会写入处罚记录。Velocity 只安装一份：
 
 ```text
 plugins/SimpMC-Punish-Velocity-<版本号>.jar
@@ -67,9 +73,9 @@ escalation:
 
 `steps` 前面的数字就是执行该自定义命令的次数，从 `1` 开始；超过最后一档后继续使用最后一档。步骤内容只需写要替换的指令前缀，玩家和原因会自动继承，例如第 2 次会将 `/punish1 Steve 原因` 转换为 `tempban 1h Steve 原因`。也可以使用 `kick {player} {reason}` 或 `kick <player> <reason>` 这种完整写法。每个自定义命令的次数单独保存在处罚数据库中，不依赖内存。支持 `kick`、`ban`、`tempban`、`mute`、`tempmute`、`warn` 和 `tempwarn`。修改配置后执行 `/simpunish 重载` 即可重新注册命令。
 
-启用多个 Paper/Folia 后端时，禁言缓存默认每 5 秒重新同步一次共享数据库，因此在一个后端解除禁言后，其他后端通常会在 5 秒内同步解除状态。缓存未命中时，聊天监听器也会回查共享数据库。可通过 `cache.mute-expiry-seconds` 和 `cache.mute-check-timeout-ms` 调整同步周期与查询等待时间。
+启用多个 1.8 后端时，禁言缓存默认每 5 秒重新同步一次共享数据库，因此在一个后端解除禁言后，其他后端通常会在 5 秒内同步解除状态。缓存未命中时，聊天监听器也会回查共享数据库。可通过 `cache.mute-expiry-seconds` 和 `cache.mute-check-timeout-ms` 调整同步周期与查询等待时间。
 
-如果数据库连接失败，Paper 插件会记录初始化原因并自动停用，不会继续注册封禁登录检查，也不会为每次玩家登录重复打印“数据库尚未初始化”。修正数据库地址、端口、库名、账号或密码后重启服务器即可。
+如果数据库连接失败，后端插件会记录初始化原因并自动停用，不会继续注册封禁登录检查，也不会为每次玩家登录重复打印“数据库尚未初始化”。修正数据库地址、端口、库名、账号或密码后重启服务器即可。
 
 运行期如果数据库暂时不可用或查询超时，默认 **拒绝登录并拦截发言**，避免数据库故障等同于“全网解封”。可以通过 `behavior.deny-login-on-database-error` 和 `behavior.block-chat-on-database-error` 改回放行（不推荐）。
 
@@ -91,6 +97,17 @@ escalation:
 - 启动时会对比内置 `config.yml` / `messages.yml`，对未知键打印警告并给出相近键建议；历史页会明确标注“最多 50 条”的记录上限。
 
 `/simpunish reload` 会重载配置、消息、菜单图标、自定义处罚命令与聊天设置；数据库连接池大小、缓存容量与 TTL 需要完整重启才能生效（状态命令会显示当前实际值）。
+
+## 1.8 运行说明
+
+- **核心要求**：Spigot 1.8.8（PandaSpigot）服务端 + Java 21 或更高版本（已在 Java 25 验证）。插件字节码目标为 Java 21，不要求 Java 8。
+- **文本格式**：1.8 客户端不支持 Adventure/MiniMessage 与 RGB 颜色。`messages.yml` 继续使用 `&` 颜色码；`&#rrggbb` 会被近似为最接近的 16 色之一；玩家输入的文本会被净化，不能注入颜色或格式。
+- **断连提示**：1.8 无法通过 `String` 发送原版可翻译组件，封禁/禁言/踢出的断开页改为 `messages.yml` 的 `punishments.<类型>.screen`（含 `{player}`、`{staff}`、`{reason}`、`{expires}`）。旧配置缺失这些键时会自动使用内置默认值。
+- **菜单材质**：`messages.yml` 可继续写 1.13+ 名称（如 `GRAY_STAINED_GLASS_PANE`、`PLAYER_HEAD`、`LIME_DYE`、`RED_WOOL`），插件会自动映射到 1.8 的 `(Material, data)`；也可直接写 1.8 原名或 `NAME:data`（如 `WOOL:14`）。无效材质会回退到内置图标并在控制台提示一次。
+- **头颅显示**：使用 1.8 的 `SkullMeta#setOwner`，只有能解析到的玩家名才会显示对应皮肤，否则显示默认头颅。
+- **命令框架**：使用 `acf-bukkit`；ACF 自身生成的通用提示（如参数错误）在没有中文语言包时可能显示英文，业务提示仍全部来自 `messages.yml`。
+- **已知限制**：1.8 CraftBukkit 会忽略 `PlayerKickEvent#setLeaveMessage`，因此“抑制退出提示”为尽力而为；不支持 Folia；不支持 Paper 的 `api-version`（`plugin.yml` 已移除该字段）。
+- **构建**：与 main 相同，`mvn package`。首次构建需要联网拉取 `spigot-api 1.8.8` 与 `acf-bukkit 0.5.1-SNAPSHOT`，之后可离线构建。
 
 ## 开发与版本
 
@@ -129,7 +146,7 @@ plugins/simpmc-punish-velocity/config.yml
 plugins/simpmc-punish-velocity/messages.yml
 ```
 
-Velocity 组件必须连接 Paper 端使用的同一个 MySQL 数据库，不能读取 Paper 端的 SQLite 文件。请在 `plugins/simpmc-punish-velocity/config.yml` 中填写 `database.username` 与 `database.password`（建议使用只有 `SELECT` 权限的专用账号），留空会导致插件拒绝连接并以 fail-open 方式运行。早期版本内置的 `root`/`password` 默认值已移除。
+Velocity 组件必须连接 1.8 后端使用的同一个 MySQL 数据库，不能读取后端的 SQLite 文件。请在 `plugins/simpmc-punish-velocity/config.yml` 中填写 `database.username` 与 `database.password`（建议使用只有 `SELECT` 权限的专用账号），留空会导致插件拒绝连接并以 fail-open 方式运行。早期版本内置的 `root`/`password` 默认值已移除。
 
 管理网页默认只监听 `127.0.0.1:8080`，访问 `/` 即可。若需要从其他机器访问，必须同时设置 `web.auth-token`（至少 16 个字符）：面板会在启动时拒绝“非回环地址 + 空/过短令牌”的组合，并对非回环绑定打印明文 HTTP 警告。令牌只通过 `Authorization: Bearer <token>` 或 `X-SimpMC-Token` 请求头传递，**不再接受 URL 查询参数**（避免进入反向代理日志）。浏览器页面顶部的“访问令牌”输入框会把令牌保存在 `sessionStorage`。面板还提供安全响应头、按 IP 令牌桶限流（默认 20 次/秒、突发 40）、查询长度限制，并会对 401/429 做限频审计日志；`/api/health` 会真实检查数据库并在异常时返回 503。
 
@@ -173,8 +190,8 @@ log-player-connections = true
 
 反向说明：`/unmute` 会同时解除该玩家的 UUID 禁言和 `/muteip` 写入的配对 IP 禁言（与 `/unban` 对称），而 `/unmuteip` 只解除 IP 记录。
 
-Velocity 端的登录检查同样增加了按名称回退：当代理计算的 UUID 与 Paper 端写入的 UUID 不一致时，会按玩家名（不区分大小写）匹配仍生效的封禁，避免 Geyser/Floodgate 或离线模式玩家绕过封禁。该回退依赖 `target_name_lower` 列，本版本不会自动迁移旧表结构，升级前请确认数据库已由当前版本的 Paper 插件创建或手动迁移。
+Velocity 端的登录检查同样增加了按名称回退：当代理计算的 UUID 与后端写入的 UUID 不一致时，会按玩家名（不区分大小写）匹配仍生效的封禁，避免 Geyser/Floodgate 或离线模式玩家绕过封禁。该回退依赖 `target_name_lower` 列，本版本不会自动迁移旧表结构，升级前请确认数据库已由当前版本的后端插件创建或手动迁移。
 
 ## 升级到 3.0.0
 
-此版本将网页管理能力合并到 Velocity 插件，并要求 Paper 与 Velocity 共同使用 MySQL，属于不兼容升级。停止旧的独立网页 JAR，删除 `simpmc-punish-web` 配置；将 Paper 的 `database.type` 改为 `mysql`，然后在 Velocity 配置中填写同一组数据库连接信息。管理命令仍为 `/simpunish`，不提供 `/smp` 别名。
+此版本将网页管理能力合并到 Velocity 插件，并要求后端与 Velocity 共同使用 MySQL，属于不兼容升级。停止旧的独立网页 JAR，删除 `simpmc-punish-web` 配置；将后端插件的 `database.type` 改为 `mysql`，然后在 Velocity 配置中填写同一组数据库连接信息。管理命令仍为 `/simpunish`，不提供 `/smp` 别名。

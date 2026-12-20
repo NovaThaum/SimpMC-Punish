@@ -10,7 +10,6 @@ import me.simpmc.simpmcpunish.model.Punishment;
 import me.simpmc.simpmcpunish.model.PunishmentType;
 import me.simpmc.simpmcpunish.util.MessagesManager;
 import me.simpmc.simpmcpunish.util.Placeholder;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -51,17 +50,16 @@ public class HistoryGUI extends FastInv {
             return;
         }
         MessagesManager messages = plugin.getMessagesManager();
-        glassPane = GuiItems.item(GuiItems.material("gui.history.items.glass-pane.material",
-                        Material.GRAY_STAINED_GLASS_PANE),
-                Component.text(" "), List.of());
+        glassPane = GuiItems.item(GuiItems.resolve("gui.history.items.glass-pane.material",
+                        Material.STAINED_GLASS_PANE, (short) 7),
+                " ", List.of());
         prevPageItem = buildItem(messages, "gui.history.items.prev-page", Material.ARROW);
         nextPageItem = buildItem(messages, "gui.history.items.next-page", Material.ARROW);
         backItem = buildItem(messages, "gui.history.items.back", Material.BARRIER);
     }
 
     private static ItemStack buildItem(MessagesManager messages, String basePath, Material fallback) {
-        Material material = GuiItems.material(basePath + ".material", fallback);
-        return GuiItems.item(material,
+        return GuiItems.item(GuiItems.resolve(basePath + ".material", fallback, (short) 0),
                 messages.message(basePath + ".name"),
                 messages.messageList(basePath + ".lore"));
     }
@@ -113,23 +111,24 @@ public class HistoryGUI extends FastInv {
     }
 
     private ItemStack buildHeadItem(MessagesManager messages, long total, long active) {
-        Component name = messages.message("gui.history.items.player-head.name",
+        String name = messages.message("gui.history.items.player-head.name",
                 Placeholder.of("{player}", GuiItems.displayName(this.target)));
-        List<Component> lore = messages.messageList("gui.history.items.player-head.lore",
+        List<String> lore = messages.messageList("gui.history.items.player-head.lore",
                 Placeholder.of("{total}", total),
                 Placeholder.of("{limit}", PunishmentRepository.HISTORY_LIMIT),
                 Placeholder.of("{active}", active),
                 Placeholder.of("{page}", this.page + 1),
                 Placeholder.of("{pages}", this.totalPages()));
-        Material material = GuiItems.material("gui.history.items.player-head.material", Material.PLAYER_HEAD);
-        if (material == Material.PLAYER_HEAD) {
+        LegacyMaterial.Resolved material = GuiItems.resolve("gui.history.items.player-head.material",
+                Material.SKULL_ITEM, (short) 3);
+        if (material.material() == Material.SKULL_ITEM) {
             return GuiItems.head(this.target, name, lore);
         }
         return GuiItems.item(material, name, lore);
     }
 
     private ItemStack buildPunishmentItem(Punishment punishment, MessagesManager messages) {
-        List<Component> lore = new ArrayList<>(messages.messageList("gui.history.item.lore",
+        List<String> lore = new ArrayList<>(messages.messageList("gui.history.item.lore",
                 Placeholder.of("{id}", punishment.id()),
                 Placeholder.of("{type}", messages.typeName(punishment.type())),
                 Placeholder.of("{reason}", this.reason(punishment.reason())),
@@ -147,7 +146,7 @@ public class HistoryGUI extends FastInv {
                             : this.reason(punishment.removeReason())),
                     Placeholder.of("{created}", this.plugin.getPunishmentManager().durationText().date(punishment.removedAt()))));
         }
-        Component name = messages.message("gui.history.item.name",
+        String name = messages.message("gui.history.item.name",
                 Placeholder.of("{id}", punishment.id()),
                 Placeholder.of("{type}", messages.typeName(punishment.type())));
         return GuiItems.item(materialForType(punishment.type()), name, lore);
@@ -225,19 +224,20 @@ public class HistoryGUI extends FastInv {
         });
     }
 
-    private static Material materialForType(PunishmentType type) {
+    /** 1.8 icon for each punishment type: {@code WOOL} or {@code STAINED_CLAY} plus colour data. */
+    private static LegacyMaterial.Resolved materialForType(PunishmentType type) {
         return switch (type) {
-            case BAN -> Material.RED_WOOL;
-            case TEMPBAN -> Material.ORANGE_WOOL;
-            case BANIP -> Material.RED_CONCRETE;
-            case TEMPBANIP -> Material.ORANGE_CONCRETE;
-            case MUTE -> Material.YELLOW_WOOL;
-            case TEMPMUTE -> Material.LIME_WOOL;
-            case MUTEIP -> Material.YELLOW_CONCRETE;
-            case TEMPMUTEIP -> Material.LIME_CONCRETE;
-            case WARN -> Material.YELLOW_WOOL;
-            case TEMPWARN -> Material.ORANGE_WOOL;
-            case KICK -> Material.LIGHT_BLUE_WOOL;
+            case BAN -> new LegacyMaterial.Resolved(Material.WOOL, (short) 14);
+            case TEMPBAN -> new LegacyMaterial.Resolved(Material.WOOL, (short) 1);
+            case BANIP -> new LegacyMaterial.Resolved(Material.STAINED_CLAY, (short) 14);
+            case TEMPBANIP -> new LegacyMaterial.Resolved(Material.STAINED_CLAY, (short) 1);
+            case MUTE -> new LegacyMaterial.Resolved(Material.WOOL, (short) 4);
+            case TEMPMUTE -> new LegacyMaterial.Resolved(Material.WOOL, (short) 5);
+            case MUTEIP -> new LegacyMaterial.Resolved(Material.STAINED_CLAY, (short) 4);
+            case TEMPMUTEIP -> new LegacyMaterial.Resolved(Material.STAINED_CLAY, (short) 5);
+            case WARN -> new LegacyMaterial.Resolved(Material.WOOL, (short) 4);
+            case TEMPWARN -> new LegacyMaterial.Resolved(Material.WOOL, (short) 1);
+            case KICK -> new LegacyMaterial.Resolved(Material.WOOL, (short) 3);
         };
     }
 }

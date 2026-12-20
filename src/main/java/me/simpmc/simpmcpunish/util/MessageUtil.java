@@ -2,81 +2,139 @@ package me.simpmc.simpmcpunish.util;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 
 /**
  * Text helpers shared by the whole plugin.
  *
- * <p>Message templates from {@code messages.yml} may use either MiniMessage tags
- * or legacy {@code &}/{@code 0} colour codes. Player supplied values must never
- * be parsed: use {@link #parseTemplate(String)} to render the template first and
- * substitute values as literal {@link Component}s (see {@link MessagesManager}).</p>
+ * <p>The plugin targets Spigot 1.8.8, which has no Adventure/MiniMessage API, so
+ * every message is a legacy {@code '§'} string. Message templates from
+ * {@code messages.yml} use {@code &} colour codes and are rendered by
+ * {@link #parseTemplate(String)}; player supplied values must never be parsed,
+ * they are sanitized and substituted as literal text (see
+ * {@link MessagesManager}).</p>
  */
 public final class MessageUtil {
-    private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
-    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder()
-            .character('\u00a7')
-            .hexColors()
-            .build();
+    private static final char SECTION = '\u00a7';
+
     private static final Pattern HEX_PATTERN = Pattern.compile("&#([A-Fa-f0-9]{6})");
-    private static final Pattern MINI_MESSAGE_PATTERN = Pattern.compile("<[a-zA-Z_#/][^<>]*>");
+    private static final Pattern ANGLE_TAG = Pattern.compile("<[^<>]*>");
+
+    /** The sixteen legacy colour codes, ordered like the {@code 0}-{@code f} palette. */
+    private static final char[] LEGACY_CODES = {
+            '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f'
+    };
+    /** RGB values of the sixteen legacy colours, in the same order as {@link #LEGACY_CODES}. */
+    private static final int[][] LEGACY_RGB = {
+            {0, 0, 0},
+            {0, 0, 170},
+            {0, 170, 0},
+            {0, 170, 170},
+            {170, 0, 0},
+            {170, 0, 170},
+            {255, 170, 0},
+            {170, 170, 170},
+            {85, 85, 85},
+            {85, 85, 255},
+            {85, 255, 85},
+            {85, 255, 255},
+            {255, 85, 85},
+            {255, 85, 255},
+            {255, 255, 85},
+            {255, 255, 255}
+    };
 
     private MessageUtil() {
     }
 
-    /** Converts {@code &}/{@code &#rrggbb} colour codes into legacy {@code 0} codes. */
+    /**
+     * Converts {@code &}/{@code &#rrggbb} colour codes into legacy {@code '§'}
+     * codes.
+     *
+     * <p>1.8 has no RGB colours, so a hex colour is approximated with the closest
+     * named legacy colour instead of being dropped.</p>
+     */
     public static String colorize(String message) {
         if (message == null || message.isEmpty()) {
             return message;
         }
-        Matcher matcher = HEX_PATTERN.matcher(message);
-        StringBuilder buffer = new StringBuilder();
-        while (matcher.find()) {
-            String hex = matcher.group(1);
-            StringBuilder replacement = new StringBuilder("\u00a7x");
-            for (char c : hex.toCharArray()) {
-                replacement.append('\u00a7').append(c);
-            }
-            matcher.appendReplacement(buffer, replacement.toString());
-        }
-        matcher.appendTail(buffer);
-        return translateAmpersandCodes(buffer.toString());
+        return translateAmpersandCodes(convertHexColors(message));
     }
 
     /**
-     * Renders a trusted template (from {@code messages.yml}) into a component.
+     * Renders a trusted template (from {@code messages.yml}) into a legacy string.
      * Never pass player supplied text here; substitute it afterwards instead.
      */
-    public static Component parseTemplate(String template) {
+    public static String parseTemplate(String template) {
         if (template == null || template.isEmpty()) {
-            return Component.empty();
+            return "";
         }
-        boolean hasMiniMessage = MINI_MESSAGE_PATTERN.matcher(template).find();
-        boolean hasLegacy = template.indexOf('&') >= 0 || template.indexOf('\u00a7') >= 0;
-        if (hasMiniMessage) {
-            try {
-                String mini = hasLegacy ? convertLegacyToMiniMessage(template) : template;
-                return MINI_MESSAGE.deserialize(mini);
-            } catch (RuntimeException ignored) {
-                // Fall back to the legacy/plain rendering below.
+        return colorize(template);
+    }
+
+    /**
+     * Sanitizes a player supplied value before it is inserted into a rendered
+     * template.
+     *
+     * <p>Legacy colour codes ({@code '§'} and {@code &} sequences) and
+     * angle-bracket markup are stripped so neither chat input nor a command
+     * argument can change the colour/layout of a message or inject markup.</p>
+     */
+    public static String sanitizeValue(String value) {
+        if (value == null || value.isEmpty()) {
+            return "";
+        }
+        String withoutTags = ANGLE_TAG.matcher(value).replaceAll("");
+        StringBuilder result = new StringBuilder(withoutTags.length());
+        for (int i = 0; i < withoutTags.length(); i++) {
+            char current = withoutTags.charAt(i);
+            if (current == SECTION) {
+                // Skip the following format/colour character as well.
+                if (i + 1 < withoutTags.length()) {
+                    i++;
+                }
+                continue;
+            }
+            if (current == '&' && i + 1 < withoutTags.length() && isColorCode(withoutTags.charAt(i + 1))) {
+                i++;
+                continue;
+            }
+            result.append(current);
+        }
+        return result.toString();
+    }
+
+    private static String convertHexColors(String message) {
+        Matcher matcher = HEX_PATTERN.matcher(message);
+        if (!matcher.find()) {
+            return message;
+        }
+        StringBuilder buffer = new StringBuilder();
+        do {
+            String hex = matcher.group(1);
+            matcher.appendReplacement(buffer,
+                    Matcher.quoteReplacement(String.valueOf(SECTION) + nearestLegacyColor(hex)));
+        } while (matcher.find());
+        matcher.appendTail(buffer);
+        return buffer.toString();
+    }
+
+    private static char nearestLegacyColor(String hex) {
+        int red = Integer.parseInt(hex.substring(0, 2), 16);
+        int green = Integer.parseInt(hex.substring(2, 4), 16);
+        int blue = Integer.parseInt(hex.substring(4, 6), 16);
+        int bestIndex = 0;
+        long bestDistance = Long.MAX_VALUE;
+        for (int i = 0; i < LEGACY_RGB.length; i++) {
+            long dr = red - LEGACY_RGB[i][0];
+            long dg = green - LEGACY_RGB[i][1];
+            long db = blue - LEGACY_RGB[i][2];
+            long distance = dr * dr + dg * dg + db * db;
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                bestIndex = i;
             }
         }
-        if (hasLegacy) {
-            return LEGACY.deserialize(colorize(template));
-        }
-        return Component.text(template);
-    }
-
-    /** Wraps literal text in a component without parsing any markup. */
-    public static Component text(String value) {
-        return Component.text(value == null ? "" : value);
-    }
-
-    /** Serialises a component back to a legacy {@code 0} string (item lore, config output). */
-    public static String toLegacyString(Component component) {
-        return component == null ? "" : LEGACY.serialize(component);
+        return LEGACY_CODES[bestIndex];
     }
 
     private static String translateAmpersandCodes(String message) {
@@ -85,7 +143,7 @@ public final class MessageUtil {
             if (chars[i] != '&' || !isColorCode(chars[i + 1])) {
                 continue;
             }
-            chars[i] = '\u00a7';
+            chars[i] = SECTION;
             chars[i + 1] = Character.toLowerCase(chars[i + 1]);
         }
         return new String(chars);
@@ -93,50 +151,5 @@ public final class MessageUtil {
 
     private static boolean isColorCode(char c) {
         return "0123456789AaBbCcDdEeFfKkLlMmNnOoRr".indexOf(c) > -1;
-    }
-
-    private static String convertLegacyToMiniMessage(String message) {
-        String result = message;
-        result = result.replace("&0", "<black>").replace("\u00a70", "<black>");
-        result = result.replace("&1", "<dark_blue>").replace("\u00a71", "<dark_blue>");
-        result = result.replace("&2", "<dark_green>").replace("\u00a72", "<dark_green>");
-        result = result.replace("&3", "<dark_aqua>").replace("\u00a73", "<dark_aqua>");
-        result = result.replace("&4", "<dark_red>").replace("\u00a74", "<dark_red>");
-        result = result.replace("&5", "<dark_purple>").replace("\u00a75", "<dark_purple>");
-        result = result.replace("&6", "<gold>").replace("\u00a76", "<gold>");
-        result = result.replace("&7", "<gray>").replace("\u00a77", "<gray>");
-        result = result.replace("&8", "<dark_gray>").replace("\u00a78", "<dark_gray>");
-        result = result.replace("&9", "<blue>").replace("\u00a79", "<blue>");
-        result = result.replace("&a", "<green>").replace("\u00a7a", "<green>");
-        result = result.replace("&A", "<green>").replace("\u00a7A", "<green>");
-        result = result.replace("&b", "<aqua>").replace("\u00a7b", "<aqua>");
-        result = result.replace("&B", "<aqua>").replace("\u00a7B", "<aqua>");
-        result = result.replace("&c", "<red>").replace("\u00a7c", "<red>");
-        result = result.replace("&C", "<red>").replace("\u00a7C", "<red>");
-        result = result.replace("&d", "<light_purple>").replace("\u00a7d", "<light_purple>");
-        result = result.replace("&D", "<light_purple>").replace("\u00a7D", "<light_purple>");
-        result = result.replace("&e", "<yellow>").replace("\u00a7e", "<yellow>");
-        result = result.replace("&E", "<yellow>").replace("\u00a7E", "<yellow>");
-        result = result.replace("&f", "<white>").replace("\u00a7f", "<white>");
-        result = result.replace("&F", "<white>").replace("\u00a7F", "<white>");
-        result = result.replace("&k", "<obfuscated>").replace("\u00a7k", "<obfuscated>");
-        result = result.replace("&K", "<obfuscated>").replace("\u00a7K", "<obfuscated>");
-        result = result.replace("&l", "<bold>").replace("\u00a7l", "<bold>");
-        result = result.replace("&L", "<bold>").replace("\u00a7L", "<bold>");
-        result = result.replace("&m", "<strikethrough>").replace("\u00a7m", "<strikethrough>");
-        result = result.replace("&M", "<strikethrough>").replace("\u00a7M", "<strikethrough>");
-        result = result.replace("&n", "<underlined>").replace("\u00a7n", "<underlined>");
-        result = result.replace("&N", "<underlined>").replace("\u00a7N", "<underlined>");
-        result = result.replace("&o", "<italic>").replace("\u00a7o", "<italic>");
-        result = result.replace("&O", "<italic>").replace("\u00a7O", "<italic>");
-        result = result.replace("&r", "<reset>").replace("\u00a7r", "<reset>");
-        result = result.replace("&R", "<reset>").replace("\u00a7R", "<reset>");
-        Matcher hexMatcher = HEX_PATTERN.matcher(result);
-        StringBuilder buffer = new StringBuilder();
-        while (hexMatcher.find()) {
-            hexMatcher.appendReplacement(buffer, "<#" + hexMatcher.group(1) + ">");
-        }
-        hexMatcher.appendTail(buffer);
-        return buffer.toString();
     }
 }

@@ -20,7 +20,7 @@ import org.bukkit.entity.Player;
  * Shared behaviour for the split ACF command classes: thread hops, target
  * validation, duration parsing and staff-only feedback.
  *
- * <p>Every method that sends a component expects to run on the sender's own
+ * <p>Every method that sends a message expects to run on the sender's own
  * thread; the helpers here either hop there themselves ({@link #runForSender})
  * or are documented as "call inside a runForSender block".</p>
  */
@@ -54,7 +54,7 @@ public abstract class CommandSupport extends co.aikar.commands.BaseCommand {
     // Thread hops
     // ------------------------------------------------------------------
 
-    /** Runs {@code action} on the sender's owning thread (region thread for players). */
+    /** Runs {@code action} on the sender's thread (the main thread on 1.8). */
     protected final void runForSender(CommandSender sender, Runnable action) {
         if (sender instanceof Player player) {
             this.scheduler().runForEntity(player, action);

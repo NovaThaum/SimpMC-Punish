@@ -69,7 +69,7 @@ public class AdminCommands extends CommandSupport {
     @Description("查看插件运行状态与生效设置")
     public void onStatus(CommandSender sender) {
         // Pure in-memory reads; the hop keeps config access and message delivery on
-        // the sender's own thread (region thread for Folia players).
+        // the sender's own thread (the main thread on 1.8).
         this.runForSender(sender, () -> this.sendStatus(sender));
     }
 

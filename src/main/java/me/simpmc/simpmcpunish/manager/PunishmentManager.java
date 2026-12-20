@@ -11,7 +11,6 @@ import me.simpmc.simpmcpunish.notify.BukkitPunishmentNotifier;
 import me.simpmc.simpmcpunish.service.PunishResult;
 import me.simpmc.simpmcpunish.service.PunishmentService;
 import me.simpmc.simpmcpunish.util.DurationText;
-import net.kyori.adventure.text.Component;
 
 /**
  * Thin facade over {@link PunishmentService} kept for the command/GUI/listener
@@ -201,8 +200,8 @@ public final class PunishmentManager {
     // Server-side screens
     // ------------------------------------------------------------------
 
-    public Component buildDisconnectMessage(String playerName, String staffName, PunishmentType type,
-                                            String reason, Instant expiresAt) {
+    public String buildDisconnectMessage(String playerName, String staffName, PunishmentType type,
+                                         String reason, Instant expiresAt) {
         return this.notifier.buildDisconnectMessage(playerName, staffName, type, reason, expiresAt);
     }
 

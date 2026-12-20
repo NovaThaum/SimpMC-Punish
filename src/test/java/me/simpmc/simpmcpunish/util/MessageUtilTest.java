@@ -1,36 +1,58 @@
 package me.simpmc.simpmcpunish.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
 
 class MessageUtilTest {
-    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
     @Test
-    void rendersLegacyTemplateWithoutValues() {
+    void rendersLegacyTemplateWithSectionCodes() {
         String template = "&cBanned\n\n&7Reason: test\n&7Expires: never";
 
-        assertEquals("Banned\n\nReason: test\nExpires: never", PLAIN.serialize(MessageUtil.parseTemplate(template)));
+        assertEquals("§cBanned\n\n§7Reason: test\n§7Expires: never", MessageUtil.parseTemplate(template));
     }
 
     @Test
-    void rendersMiniMessageTemplate() {
-        assertEquals("hello world", PLAIN.serialize(MessageUtil.parseTemplate("<red>hello <bold>world")));
+    void uppercaseCodesAreLowercasedAndSurvive() {
+        assertEquals("§a§lhello", MessageUtil.parseTemplate("&A&Lhello"));
     }
 
     @Test
-    void literalTextIsNeverParsed() {
-        assertEquals("<red>hello &c", PLAIN.serialize(MessageUtil.text("<red>hello &c")));
+    void trustedTemplatesKeepAngleBracketText() {
+        // 1.8 has no MiniMessage: angle brackets in messages.yml (e.g. <玩家>) must
+        // stay literal instead of being interpreted or stripped.
+        assertEquals("<red>hello §a<玩家>", MessageUtil.parseTemplate("<red>hello &a<玩家>"));
     }
 
     @Test
-    void hexColoursAreConverted() {
-        net.kyori.adventure.text.Component component = MessageUtil.parseTemplate("&#12ab34hello");
-        assertEquals("hello", PLAIN.serialize(component));
-        assertEquals(net.kyori.adventure.text.format.TextColor.fromHexString("#12ab34"), component.color());
-        assertTrue(MessageUtil.toLegacyString(component).endsWith("hello"));
+    void hexColoursAreApproximatedByTheNearestLegacyColour() {
+        // #12ab34 is closest to legacy dark green (&2) because 1.8 has no RGB colours.
+        String rendered = MessageUtil.parseTemplate("&#12ab34hello");
+
+        assertEquals("§2hello", rendered);
+        assertFalse(rendered.contains("&#"), "hex sequences must not leak into the rendered text");
+        assertTrue(rendered.endsWith("hello"));
+    }
+
+    @Test
+    void sanitizeValueStripsColourCodesAndMarkup() {
+        assertEquals("hello there !", MessageUtil.sanitizeValue("§chello <red>there &c&l!"));
+        assertEquals("", MessageUtil.sanitizeValue("§x§f§f§0§0§0§0<bold>"));
+    }
+
+    @Test
+    void sanitizeValueKeepsLiteralPlaceholderText() {
+        // A player reason is substituted after the template is rendered, so braces
+        // must survive as literal text (they are never expanded twice).
+        assertEquals("{player} ", MessageUtil.sanitizeValue("{player} &c"));
+    }
+
+    @Test
+    void colorizeHandlesNullAndEmpty() {
+        assertEquals(null, MessageUtil.colorize(null));
+        assertEquals("", MessageUtil.colorize(""));
     }
 }

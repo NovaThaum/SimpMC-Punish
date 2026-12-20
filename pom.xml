@@ -6,7 +6,7 @@
 
     <groupId>me.simpmc</groupId>
     <artifactId>simpmc-punish</artifactId>
-    <version>3.4.0</version>
+    <version>3.5.0-legacy.1</version>
     <packaging>jar</packaging>
 
     <name>SimpMC-Punish</name>
@@ -56,11 +56,6 @@
                 <configuration>
                     <createDependencyReducedPom>false</createDependencyReducedPom>
                     <relocations>
-                        <!-- FoliaLib -->
-                        <relocation>
-                            <pattern>com.tcoded.folialib</pattern>
-                            <shadedPattern>me.simpmc.simpmcpunish.lib.folialib</shadedPattern>
-                        </relocation>
                         <!-- Caffeine -->
                         <relocation>
                             <pattern>com.github.benmanes.caffeine</pattern>
@@ -118,15 +113,10 @@
     </build>
 
     <repositories>
-        <!-- Paper 仓库 -->
+        <!-- Spigot 1.8.8 API 快照仓库 -->
         <repository>
-            <id>papermc-repo</id>
-            <url>https://repo.papermc.io/repository/maven-public/</url>
-        </repository>
-        <!-- FoliaLib 仓库 -->
-        <repository>
-            <id>tcoded-releases</id>
-            <url>https://repo.tcoded.com/releases</url>
+            <id>spigotmc-repo</id>
+            <url>https://hub.spigotmc.org/nexus/content/repositories/snapshots/</url>
         </repository>
         <!-- ACF 命令框架仓库 -->
         <repository>
@@ -141,20 +131,12 @@
     </repositories>
 
     <dependencies>
-        <!-- Paper 服务端 API -->
+        <!-- Spigot 1.8.8 服务端 API -->
         <dependency>
-            <groupId>io.papermc.paper</groupId>
-            <artifactId>paper-api</artifactId>
-            <version>1.21.1-R0.1-SNAPSHOT</version>
+            <groupId>org.spigotmc</groupId>
+            <artifactId>spigot-api</artifactId>
+            <version>1.8.8-R0.1-SNAPSHOT</version>
             <scope>provided</scope>
-        </dependency>
-
-        <!-- FoliaLib - Folia/Paper 调度兼容 -->
-        <dependency>
-            <groupId>com.tcoded</groupId>
-            <artifactId>FoliaLib</artifactId>
-            <version>0.5.1</version>
-            <scope>compile</scope>
         </dependency>
 
         <!-- Caffeine - 高性能缓存 -->
@@ -189,10 +171,10 @@
             <scope>compile</scope>
         </dependency>
 
-        <!-- ACF Paper - 命令框架 -->
+        <!-- ACF Bukkit - 命令框架（Spigot 1.8 兼容） -->
         <dependency>
             <groupId>co.aikar</groupId>
-            <artifactId>acf-paper</artifactId>
+            <artifactId>acf-bukkit</artifactId>
             <version>0.5.1-SNAPSHOT</version>
             <scope>compile</scope>
         </dependency>

@@ -10,7 +10,6 @@ import me.simpmc.simpmcpunish.model.PunishmentType;
 import me.simpmc.simpmcpunish.util.MessagesManager;
 import me.simpmc.simpmcpunish.util.Placeholder;
 import me.simpmc.simpmcpunish.util.TimeUtil;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -50,13 +49,14 @@ public class DurationGUI extends FastInv {
             return;
         }
         MessagesManager messages = plugin.getMessagesManager();
-        glassPane = GuiItems.item(GuiItems.material("gui.duration.items.glass-pane.material",
-                        Material.GRAY_STAINED_GLASS_PANE),
-                Component.text(" "), List.of());
+        glassPane = GuiItems.item(GuiItems.resolve("gui.duration.items.glass-pane.material",
+                        Material.STAINED_GLASS_PANE, (short) 7),
+                " ", List.of());
         backItem = buildItem(messages, "gui.duration.items.back", Material.ARROW);
         permanentItem = buildItem(messages, "gui.duration.items.permanent", Material.BEDROCK);
         customItem = buildItem(messages, "gui.duration.items.custom", Material.NAME_TAG);
-        Material presetMaterial = GuiItems.material("gui.duration.items.preset.material", Material.CLOCK);
+        LegacyMaterial.Resolved presetMaterial = GuiItems.resolve("gui.duration.items.preset.material",
+                Material.WATCH, (short) 0);
         List<Preset> built = new ArrayList<>();
         for (String rawPreset : plugin.getConfig().getStringList("durations.presets")) {
             if (rawPreset == null || rawPreset.isBlank()) {
@@ -70,10 +70,10 @@ public class DurationGUI extends FastInv {
                 continue;
             }
             String formatted = plugin.getPunishmentManager().durationText().format(durationMillis);
-            Component name = messages.message("gui.duration.items.preset.name",
+            String name = messages.message("gui.duration.items.preset.name",
                     Placeholder.of("{duration}", formatted),
                     Placeholder.of("{raw}", rawPreset));
-            List<Component> lore = messages.messageList("gui.duration.items.preset.lore",
+            List<String> lore = messages.messageList("gui.duration.items.preset.lore",
                     Placeholder.of("{duration}", formatted),
                     Placeholder.of("{raw}", rawPreset));
             built.add(new Preset(durationMillis, GuiItems.item(presetMaterial, name, lore)));
@@ -82,8 +82,7 @@ public class DurationGUI extends FastInv {
     }
 
     private static ItemStack buildItem(MessagesManager messages, String basePath, Material fallback) {
-        Material material = GuiItems.material(basePath + ".material", fallback);
-        return GuiItems.item(material,
+        return GuiItems.item(GuiItems.resolve(basePath + ".material", fallback, (short) 0),
                 messages.message(basePath + ".name"),
                 messages.messageList(basePath + ".lore"));
     }

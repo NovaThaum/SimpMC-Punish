@@ -92,7 +92,10 @@ public final class PunishmentListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlayerKick(PlayerKickEvent event) {
         if (this.plugin.getPunishmentManager().consumeKickLeaveMessageSuppression(event.getPlayer().getUniqueId())) {
-            event.leaveMessage(null);
+            // 1.8 only exposes the legacy String leave message. CraftBukkit 1.8
+            // ignores it and always broadcasts the quit message, so this is best
+            // effort (the suppression flag is still consumed for /simpunish status).
+            event.setLeaveMessage(null);
         }
     }
 

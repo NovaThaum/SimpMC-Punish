@@ -12,17 +12,18 @@ import me.simpmc.simpmcpunish.service.PunishmentNotifier;
 import me.simpmc.simpmcpunish.util.DurationText;
 import me.simpmc.simpmcpunish.util.MessagesManager;
 import me.simpmc.simpmcpunish.util.Placeholder;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
 /**
- * Bukkit/Adventure side of the punishment service.
+ * Bukkit side of the punishment service.
  *
  * <p>Owns every server interaction: disconnect screens, kicks, mute/warning
- * notices, Folia-safe scheduling and the short-lived leave-message suppression
- * flag. The service layer calls this through {@link PunishmentNotifier}.</p>
+ * notices, scheduling and the short-lived leave-message suppression flag. Since
+ * Spigot 1.8.8 has no Adventure, every screen is a legacy {@code '§'} string
+ * rendered from {@code messages.yml}. The service layer calls this through
+ * {@link PunishmentNotifier}.</p>
  */
 public final class BukkitPunishmentNotifier implements PunishmentNotifier {
     private static final String SYSTEM_STAFF = "控制台";
@@ -54,7 +55,7 @@ public final class BukkitPunishmentNotifier implements PunishmentNotifier {
     @Override
     public void muted(Punishment punishment) {
         UUID targetUuid = punishment.targetUuid();
-        Component message = this.buildDisconnectMessage(punishment.targetName(), punishment.staffName(),
+        String message = this.buildDisconnectMessage(punishment.targetName(), punishment.staffName(),
                 punishment.type(), punishment.reason(), punishment.expiresAt());
         this.plugin.getSchedulerManager().runSync(() -> {
             Player target = this.findOnlinePlayer(targetUuid);
@@ -67,7 +68,7 @@ public final class BukkitPunishmentNotifier implements PunishmentNotifier {
     @Override
     public void warned(Punishment punishment) {
         UUID targetUuid = punishment.targetUuid();
-        Component message = this.messages.message("punishments.warn.notify",
+        String message = this.messages.message("punishments.warn.notify",
                 Placeholder.of("{staff}", punishment.staffName() == null ? SYSTEM_STAFF : punishment.staffName()),
                 Placeholder.of("{reason}", punishment.reason()),
                 Placeholder.of("{expires}", this.durationText.remaining(punishment.expiresAt())));
@@ -81,7 +82,7 @@ public final class BukkitPunishmentNotifier implements PunishmentNotifier {
 
     @Override
     public void kicked(Punishment punishment) {
-        Component screen = this.buildDisconnectMessage(punishment.targetName(), punishment.staffName(),
+        String screen = this.buildDisconnectMessage(punishment.targetName(), punishment.staffName(),
                 punishment.type(), punishment.reason(), punishment.expiresAt());
         this.kickPlayer(punishment.targetUuid(), screen);
     }
@@ -99,32 +100,37 @@ public final class BukkitPunishmentNotifier implements PunishmentNotifier {
     /**
      * Builds the disconnect/notice screen for {@code type}.
      *
-     * <p>Bans use the vanilla translatable keys so the client renders its own
-     * layout; mutes and kicks use the configured messages.</p>
+     * <p>1.8 clients cannot render the vanilla translatable ban screens through
+     * {@code disallow(String)}/{@code kickPlayer(String)}, so every type uses a
+     * configurable {@code messages.yml} screen instead.</p>
      */
-    public Component buildDisconnectMessage(String playerName, String staffName, PunishmentType type,
-                                            String reason, Instant expiresAt) {
+    public String buildDisconnectMessage(String playerName, String staffName, PunishmentType type,
+                                         String reason, Instant expiresAt) {
         String safeReason = reason == null || reason.isBlank()
                 ? this.messages.raw("punishments.no-reason", "未填写原因") : reason;
-        if (type == PunishmentType.KICK) {
-            return this.messages.message("punishments.kick.screen",
-                    Placeholder.of("{player}", playerName),
-                    Placeholder.of("{staff}", staffName == null ? SYSTEM_STAFF : staffName),
-                    Placeholder.of("{reason}", safeReason));
-        }
-        if (!type.preventsLogin()) {
-            return this.messages.message("punishments.mute.applied",
-                    Placeholder.of("{staff}", staffName == null ? SYSTEM_STAFF : staffName),
-                    Placeholder.of("{reason}", safeReason),
-                    Placeholder.of("{expires}", this.durationText.remaining(expiresAt)));
-        }
-        String keyPrefix = type.isIpBan() ? "multiplayer.disconnect.banned_ip" : "multiplayer.disconnect.banned";
-        Component result = Component.translatable(keyPrefix + ".reason", Component.text(safeReason));
-        if (expiresAt != null) {
-            result = result.append(Component.translatable(keyPrefix + ".expiration",
-                    Component.text(this.durationText.banDate(expiresAt))));
-        }
-        return result;
+        return this.messages.message(screenPath(type),
+                Placeholder.of("{player}", playerName),
+                Placeholder.of("{staff}", staffName == null ? SYSTEM_STAFF : staffName),
+                Placeholder.of("{reason}", safeReason),
+                Placeholder.of("{expires}", this.durationText.remaining(expiresAt)));
+    }
+
+    /** Maps a punishment type to the {@code messages.yml} screen key. */
+    private static String screenPath(PunishmentType type) {
+        return switch (type) {
+            case BAN -> "punishments.ban.screen";
+            case TEMPBAN -> "punishments.tempban.screen";
+            case BANIP -> "punishments.banip.screen";
+            case TEMPBANIP -> "punishments.tempbanip.screen";
+            case MUTE -> "punishments.mute.screen";
+            case TEMPMUTE -> "punishments.tempmute.screen";
+            case MUTEIP -> "punishments.muteip.screen";
+            case TEMPMUTEIP -> "punishments.tempmuteip.screen";
+            // Warnings never reach a disconnect screen; reuse the warning notice so
+            // an accidental call still renders a sensible message.
+            case WARN, TEMPWARN -> "punishments.warn.notify";
+            case KICK -> "punishments.kick.screen";
+        };
     }
 
     /** Resolves the offline player name without blocking the calling thread. */
@@ -139,7 +145,7 @@ public final class BukkitPunishmentNotifier implements PunishmentNotifier {
 
     private void kickIfOnline(Punishment punishment) {
         UUID targetUuid = punishment.targetUuid();
-        Component screen = this.buildDisconnectMessage(punishment.targetName(), punishment.staffName(),
+        String screen = this.buildDisconnectMessage(punishment.targetName(), punishment.staffName(),
                 punishment.type(), punishment.reason(), punishment.expiresAt());
         this.plugin.getSchedulerManager().runSync(() -> {
             Player target = this.findOnlinePlayer(targetUuid);
@@ -149,7 +155,7 @@ public final class BukkitPunishmentNotifier implements PunishmentNotifier {
         });
     }
 
-    private void kickPlayer(UUID targetUuid, Component screen) {
+    private void kickPlayer(UUID targetUuid, String screen) {
         this.plugin.getSchedulerManager().runSync(() -> {
             Player target = this.findOnlinePlayer(targetUuid);
             if (target == null) {
@@ -160,7 +166,7 @@ public final class BukkitPunishmentNotifier implements PunishmentNotifier {
                     return;
                 }
                 this.leaveMessageSuppression.put(targetUuid, Boolean.TRUE);
-                target.kick(screen);
+                target.kickPlayer(screen);
             });
         });
     }

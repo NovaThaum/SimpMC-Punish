@@ -1,6 +1,5 @@
 package me.simpmc.simpmcpunish.gui;
 
-import io.papermc.paper.event.player.AsyncChatEvent;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -8,13 +7,13 @@ import me.simpmc.simpmcpunish.SimpMCPunish;
 import me.simpmc.simpmcpunish.model.PunishmentType;
 import me.simpmc.simpmcpunish.session.ChatInputSession;
 import me.simpmc.simpmcpunish.util.MessagesManager;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 /**
@@ -29,7 +28,6 @@ import org.bukkit.event.player.PlayerQuitEvent;
  */
 abstract class AbstractChatInputSession implements Listener, ChatInputSession {
     protected static final long TIMEOUT_SECONDS = 60L;
-    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
     protected final SimpMCPunish plugin;
     protected final Player staff;
@@ -74,7 +72,7 @@ abstract class AbstractChatInputSession implements Listener, ChatInputSession {
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
-    public final void onAsyncChat(AsyncChatEvent event) {
+    public final void onAsyncChat(AsyncPlayerChatEvent event) {
         if (!event.getPlayer().getUniqueId().equals(this.staff.getUniqueId())) {
             return;
         }
@@ -83,7 +81,7 @@ abstract class AbstractChatInputSession implements Listener, ChatInputSession {
             return;
         }
         event.setCancelled(true);
-        String message = PLAIN.serialize(event.message());
+        String message = event.getMessage();
         if (isCancelWord(message)) {
             this.finish(() -> {
                 this.staff.sendMessage(this.msg().message(this.cancelledMessagePath()));

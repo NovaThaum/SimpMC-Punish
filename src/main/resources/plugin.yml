@@ -1,10 +1,8 @@
 name: SimpMC-Punish
 version: '${project.version}'
 main: me.simpmc.simpmcpunish.SimpMCPunish
-api-version: '1.21'
 authors: [ GPT5.5, Minecraft0122, SimpMC ]
 description: 面向 Minecraft 服务器的专业处罚管理插件
-folia-supported: true
 load: STARTUP
 
 permissions:

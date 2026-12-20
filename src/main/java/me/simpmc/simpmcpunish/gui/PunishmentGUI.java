@@ -6,7 +6,6 @@ import me.simpmc.simpmcpunish.SimpMCPunish;
 import me.simpmc.simpmcpunish.model.PunishmentType;
 import me.simpmc.simpmcpunish.util.MessagesManager;
 import me.simpmc.simpmcpunish.util.Placeholder;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
@@ -39,21 +38,24 @@ public class PunishmentGUI extends FastInv {
             return;
         }
         MessagesManager messages = plugin.getMessagesManager();
-        glassPane = GuiItems.item(GuiItems.material("gui.punish.items.glass-pane.material",
-                        Material.GRAY_STAINED_GLASS_PANE),
-                Component.text(" "), List.of());
+        glassPane = GuiItems.item(GuiItems.resolve("gui.punish.items.glass-pane.material",
+                        Material.STAINED_GLASS_PANE, (short) 7),
+                " ", List.of());
         banItem = buildItem(messages, "gui.punish.items.ban", Material.BARRIER);
-        tempBanItem = buildItem(messages, "gui.punish.items.tempban", Material.CLOCK);
+        tempBanItem = buildItem(messages, "gui.punish.items.tempban", Material.WATCH);
         kickItem = buildItem(messages, "gui.punish.items.kick", Material.LEATHER_BOOTS);
         muteItem = buildItem(messages, "gui.punish.items.mute", Material.PAPER);
-        tempMuteItem = buildItem(messages, "gui.punish.items.tempmute", Material.WRITABLE_BOOK);
+        tempMuteItem = buildItem(messages, "gui.punish.items.tempmute", Material.BOOK_AND_QUILL);
         historyItem = buildItem(messages, "gui.punish.items.history", Material.BOOK);
-        closeItem = buildItem(messages, "gui.punish.items.close", Material.RED_STAINED_GLASS_PANE);
+        closeItem = buildItem(messages, "gui.punish.items.close", Material.STAINED_GLASS_PANE, (short) 14);
     }
 
     private static ItemStack buildItem(MessagesManager messages, String basePath, Material fallback) {
-        Material material = GuiItems.material(basePath + ".material", fallback);
-        return GuiItems.item(material,
+        return buildItem(messages, basePath, fallback, (short) 0);
+    }
+
+    private static ItemStack buildItem(MessagesManager messages, String basePath, Material fallback, short fallbackData) {
+        return GuiItems.item(GuiItems.resolve(basePath + ".material", fallback, fallbackData),
                 messages.message(basePath + ".name"),
                 messages.messageList(basePath + ".lore"));
     }
@@ -107,15 +109,16 @@ public class PunishmentGUI extends FastInv {
     }
 
     private ItemStack buildHeadItem(MessagesManager messages) {
-        String online = GuiItems.plain(messages.message(this.target.isOnline() ? "online-yes" : "online-no"));
+        String online = messages.message(this.target.isOnline() ? "online-yes" : "online-no");
         String uuid = this.target.getUniqueId().toString().substring(0, 8) + "...";
-        Component name = messages.message("gui.punish.items.player-head.name",
+        String name = messages.message("gui.punish.items.player-head.name",
                 Placeholder.of("{player}", GuiItems.displayName(this.target)));
-        List<Component> lore = messages.messageList("gui.punish.items.player-head.lore",
+        List<String> lore = messages.messageList("gui.punish.items.player-head.lore",
                 Placeholder.of("{uuid}", uuid),
                 Placeholder.of("{online}", online));
-        Material material = GuiItems.material("gui.punish.items.player-head.material", Material.PLAYER_HEAD);
-        if (material == Material.PLAYER_HEAD) {
+        LegacyMaterial.Resolved material = GuiItems.resolve("gui.punish.items.player-head.material",
+                Material.SKULL_ITEM, (short) 3);
+        if (material.material() == Material.SKULL_ITEM) {
             return GuiItems.head(this.target, name, lore);
         }
         return GuiItems.item(material, name, lore);

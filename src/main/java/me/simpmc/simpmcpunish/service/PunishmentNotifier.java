@@ -7,7 +7,7 @@ import me.simpmc.simpmcpunish.model.Punishment;
  * Side-effect boundary between the punishment service and the Minecraft server.
  *
  * <p>The production implementation {@code notify.BukkitPunishmentNotifier} owns
- * every Bukkit/Adventure interaction (disconnect screens, kicks, chat notices,
+ * every Bukkit interaction (disconnect screens, kicks, chat notices,
  * leave-message suppression). The service depends only on this interface so it
  * can be unit tested with a recording fake and stays free of
  * {@code org.bukkit} imports.</p>

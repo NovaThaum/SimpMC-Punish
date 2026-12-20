@@ -5,7 +5,6 @@ import me.simpmc.simpmcpunish.SimpMCPunish;
 import me.simpmc.simpmcpunish.model.PunishmentType;
 import me.simpmc.simpmcpunish.util.Placeholder;
 import me.simpmc.simpmcpunish.util.TimeUtil;
-import net.kyori.adventure.text.Component;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 
@@ -28,8 +27,8 @@ public class CustomDurationHandler extends AbstractChatInputSession {
         this.staff.sendMessage(this.msg().message("input.custom-duration.header"));
         this.staff.sendMessage(this.msg().message("input.custom-duration.title"));
         this.staff.sendMessage(this.msg().message("input.custom-duration.format-header"));
-        List<Component> formats = this.msg().messageList("input.custom-duration.formats");
-        for (Component format : formats) {
+        List<String> formats = this.msg().messageList("input.custom-duration.formats");
+        for (String format : formats) {
             this.staff.sendMessage(format);
         }
         this.staff.sendMessage(this.msg().message("input.custom-duration.instruction"));

@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import me.simpmc.simpmcpunish.model.PunishmentType;
-import net.kyori.adventure.text.Component;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -24,7 +23,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  *
  * <p>Templates are trusted text from the config file. Values supplied by players
  * or staff must be passed as {@link Placeholder}s and are always inserted as
- * literal components, which makes markup injection impossible.</p>
+ * sanitized literal text in a single substitution pass, which makes format/markup
+ * injection impossible.</p>
  */
 public final class MessagesManager implements MessageSource {
     private static final String DEFAULT_PREFIX = "&8[&c&lSimpMC-Punish&8]&r ";
@@ -83,17 +83,17 @@ public final class MessagesManager implements MessageSource {
     }
 
     /**
-     * Renders a message template into a component, substituting placeholders as
-     * literal text. Unknown placeholders are left untouched.
+     * Renders a message template into a legacy string, substituting placeholders
+     * as sanitized literal text. Unknown placeholders are left untouched.
      */
-    public Component message(String path, Placeholder... placeholders) {
+    public String message(String path, Placeholder... placeholders) {
         return this.render(this.raw(path), placeholders);
     }
 
     /** Renders every line of a string list message. */
-    public List<Component> messageList(String path, Placeholder... placeholders) {
+    public List<String> messageList(String path, Placeholder... placeholders) {
         List<String> lines = this.messagesConfig.getStringList(path);
-        List<Component> result = new ArrayList<>(lines.size());
+        List<String> result = new ArrayList<>(lines.size());
         for (String line : lines) {
             result.add(this.render(line, placeholders));
         }
@@ -101,7 +101,7 @@ public final class MessagesManager implements MessageSource {
     }
 
     /** Renders the plugin prefix. */
-    public Component prefix() {
+    public String prefix() {
         return this.render(this.raw("prefix", DEFAULT_PREFIX));
     }
 
@@ -118,10 +118,10 @@ public final class MessagesManager implements MessageSource {
         return this.messagesConfig;
     }
 
-    private Component render(String template, Placeholder... placeholders) {
-        Component component = MessageUtil.parseTemplate(template);
-        if (component == null || component.equals(Component.empty()) || placeholders.length == 0) {
-            return component == null ? Component.empty() : component;
+    private String render(String template, Placeholder... placeholders) {
+        String rendered = MessageUtil.parseTemplate(template);
+        if (placeholders.length == 0) {
+            return rendered;
         }
         Map<String, String> values = new LinkedHashMap<>();
         for (Placeholder placeholder : placeholders) {
@@ -130,12 +130,26 @@ public final class MessagesManager implements MessageSource {
             }
         }
         if (values.isEmpty()) {
-            return component;
+            return rendered;
         }
-        return component.replaceText(builder -> {
-            for (Map.Entry<String, String> entry : values.entrySet()) {
-                builder.matchLiteral(entry.getKey()).replacement(Component.text(entry.getValue()));
+        // One regex pass over the rendered template: every placeholder is replaced
+        // by its sanitized value and values are never re-scanned, so a reason such
+        // as "{player}" or "&c" cannot trigger a second substitution.
+        StringBuilder pattern = new StringBuilder();
+        for (String token : values.keySet()) {
+            if (pattern.length() > 0) {
+                pattern.append('|');
             }
-        });
+            pattern.append(Pattern.quote(token));
+        }
+        Matcher matcher = Pattern.compile(pattern.toString()).matcher(rendered);
+        StringBuilder buffer = new StringBuilder(rendered.length());
+        while (matcher.find()) {
+            String value = values.get(matcher.group());
+            matcher.appendReplacement(buffer,
+                    Matcher.quoteReplacement(MessageUtil.sanitizeValue(value)));
+        }
+        matcher.appendTail(buffer);
+        return buffer.toString();
     }
 }

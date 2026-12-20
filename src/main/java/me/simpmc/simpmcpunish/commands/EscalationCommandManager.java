@@ -18,7 +18,6 @@ import me.simpmc.simpmcpunish.service.PlayerOfflineException;
 import me.simpmc.simpmcpunish.service.PunishResult;
 import me.simpmc.simpmcpunish.util.MessagesManager;
 import me.simpmc.simpmcpunish.util.Placeholder;
-import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandMap;
@@ -46,6 +45,7 @@ public final class EscalationCommandManager {
     private final SimpMCPunish plugin;
     private final Map<String, EscalationCommand> commands = new LinkedHashMap<>();
     private final List<Permission> registeredPermissions = new ArrayList<>();
+    private boolean warnedCommandMapFailure;
 
     public EscalationCommandManager(SimpMCPunish plugin) {
         this.plugin = plugin;
@@ -62,7 +62,15 @@ public final class EscalationCommandManager {
         if (section == null) {
             return;
         }
-        CommandMap commandMap = Bukkit.getCommandMap();
+        CommandMap commandMap = CommandMaps.commandMap();
+        if (commandMap == null) {
+            if (!this.warnedCommandMapFailure) {
+                this.warnedCommandMapFailure = true;
+                this.plugin.getLogger().warning("无法通过反射获取服务器命令映射表，已跳过自定义处罚命令注册: "
+                        + CommandMaps.failureReason());
+            }
+            return;
+        }
         for (String configuredName : section.getKeys(false)) {
             String commandName = configuredName.toLowerCase(Locale.ROOT);
             ConfigurationSection commandSection = section.getConfigurationSection(configuredName);
@@ -103,10 +111,12 @@ public final class EscalationCommandManager {
 
     /** Unregisters every escalation command and removes the permissions it created. */
     public void unregisterAll() {
-        CommandMap commandMap = Bukkit.getCommandMap();
+        CommandMap commandMap = CommandMaps.commandMap();
         try {
-            for (EscalationCommand command : this.commands.values()) {
-                command.unregister(commandMap);
+            if (commandMap != null) {
+                for (EscalationCommand command : this.commands.values()) {
+                    command.unregister(commandMap);
+                }
             }
         } finally {
             this.commands.clear();
@@ -305,7 +315,7 @@ public final class EscalationCommandManager {
             SimpMCPunish plugin = EscalationCommandManager.this.plugin;
             this.runForSender(sender, () -> {
                 MessagesManager messages = plugin.getMessagesManager();
-                Component message = messages.message("escalation.applied",
+                String message = messages.message("escalation.applied",
                         Placeholder.of("{staff}", sender instanceof Player player ? player.getName()
                                 : messages.raw("common.console", "控制台")),
                         Placeholder.of("{command}", this.commandName),

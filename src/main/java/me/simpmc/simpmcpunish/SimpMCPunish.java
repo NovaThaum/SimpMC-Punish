@@ -1,6 +1,6 @@
 package me.simpmc.simpmcpunish;
 
-import co.aikar.commands.PaperCommandManager;
+import co.aikar.commands.BukkitCommandManager;
 import fr.mrmicky.fastinv.FastInvManager;
 import java.io.File;
 import java.io.IOException;
@@ -39,7 +39,6 @@ import me.simpmc.simpmcpunish.util.DurationText;
 import me.simpmc.simpmcpunish.util.MessageUtil;
 import me.simpmc.simpmcpunish.util.MessagesManager;
 import me.simpmc.simpmcpunish.util.Placeholder;
-import net.kyori.adventure.text.Component;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -64,7 +63,7 @@ public final class SimpMCPunish extends JavaPlugin {
     private MessagesManager messagesManager;
     private DurationText durationText;
     private InputSessionManager inputSessionManager;
-    private PaperCommandManager commandManager;
+    private BukkitCommandManager commandManager;
     private EscalationCommandManager escalationCommandManager;
     private PlayerChatListener chatListener;
     private AuditLog auditLog;
@@ -123,7 +122,7 @@ public final class SimpMCPunish extends JavaPlugin {
         this.logStartupSummary();
 
         long loadTime = System.currentTimeMillis() - startTime;
-        this.getLogger().info("SimpMC-Punish v" + this.getPluginMeta().getVersion() + " 已启用！（" + loadTime + "ms）");
+        this.getLogger().info("SimpMC-Punish v" + this.getDescription().getVersion() + " 已启用！（" + loadTime + "ms）");
     }
 
     @Override
@@ -225,7 +224,7 @@ public final class SimpMCPunish extends JavaPlugin {
      */
     private void logStartupSummary() {
         var config = this.getConfig();
-        String version = this.getPluginMeta().getVersion();
+        String version = this.getDescription().getVersion();
         boolean mysql = this.databaseManager.isMysql();
         boolean denyLogin = this.denyLoginOnDatabaseError();
         boolean blockChat = config.getBoolean("behavior.block-chat-on-database-error", true);
@@ -320,8 +319,8 @@ public final class SimpMCPunish extends JavaPlugin {
     }
 
     private void printBanner() {
-        String version = this.getPluginMeta().getVersion();
-        List<Component> lines = this.messagesManager.messageList("console.banner", Placeholder.of("{version}", version));
+        String version = this.getDescription().getVersion();
+        List<String> lines = this.messagesManager.messageList("console.banner", Placeholder.of("{version}", version));
         if (lines.isEmpty()) {
             lines = List.of(
                     MessageUtil.parseTemplate("&8========================================"),
@@ -330,13 +329,13 @@ public final class SimpMCPunish extends JavaPlugin {
                     MessageUtil.parseTemplate("&7作者: &eGPT5.5, Minecraft0122, SimpMC"),
                     MessageUtil.parseTemplate("&8========================================"));
         }
-        for (Component line : lines) {
-            this.getServer().getConsoleSender().sendMessage(MessageUtil.toLegacyString(line));
+        for (String line : lines) {
+            this.getServer().getConsoleSender().sendMessage(line);
         }
     }
 
     private void registerCommands() {
-        this.commandManager = new PaperCommandManager(this);
+        this.commandManager = new BukkitCommandManager(this);
         try {
             this.commandManager.enableUnstableAPI("help");
         } catch (RuntimeException exception) {
@@ -433,7 +432,7 @@ public final class SimpMCPunish extends JavaPlugin {
         return this.punishmentDAO;
     }
 
-    public PaperCommandManager getCommandManager() {
+    public BukkitCommandManager getCommandManager() {
         return this.commandManager;
     }
 

@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
-import net.kyori.adventure.text.Component;
 
 /**
  * Formats durations and dates using {@code messages.yml} so server owners can
@@ -80,11 +79,6 @@ public final class DurationText {
         }
         DateTimeFormatter formatter = this.formatter("date.ban-format", "yyyy-MM-dd 'at' HH:mm:ss z");
         return formatter.format(instant);
-    }
-
-    /** Formats a component-friendly date line. */
-    public Component dateComponent(Instant instant) {
-        return Component.text(this.date(instant));
     }
 
     private String part(String path, String token, long value) {

@@ -28,12 +28,15 @@ punishments:
       enabled: true
       message: "&c{staff} &7封禁了 &c{player} &7原因: &f{reason} &7({duration})"
     success: "&a已封禁 {player}"
+    # 1.8 客户端无法通过 disallow(String) 显示原版封禁页，因此使用自定义登入拦截文案。
+    screen: "&c你已被永久封禁\n&7执行者: &f{staff}\n&7原因: &f{reason}\n&7到期: &f{expires}"
 
   tempban:
     broadcast:
       enabled: true
       message: "&c{staff} &7临时封禁了 &c{player} &7原因: &f{reason} &7({duration})"
     success: "&a已临时封禁 {player}，时长 {duration}"
+    screen: "&c你已被临时封禁\n&7执行者: &f{staff}\n&7原因: &f{reason}\n&7到期: &f{expires}"
 
   unban:
     broadcast:
@@ -48,6 +51,7 @@ punishments:
       &7原因: &f{reason}
       &7剩余时间: &f{expires}
     applied: "&c你已被 {staff} 禁言！原因: &f{reason} &7到期: &f{expires}"
+    screen: "&c你已被禁言！\n&7执行者: &f{staff}\n&7原因: &f{reason}\n&7到期: &f{expires}"
     broadcast:
       enabled: true
       message: "&e{staff} &7禁言了 &e{player} &7原因: &f{reason} &7({duration})"
@@ -58,6 +62,7 @@ punishments:
       enabled: true
       message: "&e{staff} &7临时禁言了 &e{player} &7原因: &f{reason} &7({duration})"
     success: "&a已临时禁言 {player}，时长 {duration}"
+    screen: "&c你已被临时禁言！\n&7执行者: &f{staff}\n&7原因: &f{reason}\n&7到期: &f{expires}"
 
   warn:
     broadcast:
@@ -93,12 +98,14 @@ punishments:
       enabled: true
       message: "&c{staff} &7封禁了 &c{player} &7的 IP (&f{ip}&7) 原因: &f{reason} &7({duration})"
     success: "&a已封禁 {player} 的 IP ({ip})"
+    screen: "&c你的 IP 已被永久封禁\n&7执行者: &f{staff}\n&7原因: &f{reason}\n&7到期: &f{expires}"
 
   tempbanip:
     broadcast:
       enabled: true
       message: "&c{staff} &7临时封禁了 &c{player} &7的 IP (&f{ip}&7) 原因: &f{reason} &7({duration})"
     success: "&a已临时封禁 {player} 的 IP ({ip})，时长 {duration}"
+    screen: "&c你的 IP 已被临时封禁\n&7执行者: &f{staff}\n&7原因: &f{reason}\n&7到期: &f{expires}"
 
   unbanip:
     broadcast:
@@ -112,12 +119,14 @@ punishments:
       enabled: true
       message: "&e{staff} &7禁言了 &e{player} &7的 IP (&f{ip}&7) 原因: &f{reason} &7({duration})"
     success: "&a已禁言 {player} 的 IP ({ip})"
+    screen: "&c你的 IP 已被禁言！\n&7执行者: &f{staff}\n&7原因: &f{reason}\n&7到期: &f{expires}"
 
   tempmuteip:
     broadcast:
       enabled: true
       message: "&e{staff} &7临时禁言了 &e{player} &7的 IP (&f{ip}&7) 原因: &f{reason} &7({duration})"
     success: "&a已临时禁言 {player} 的 IP ({ip})，时长 {duration}"
+    screen: "&c你的 IP 已被临时禁言！\n&7执行者: &f{staff}\n&7原因: &f{reason}\n&7到期: &f{expires}"
 
   unmuteip:
     broadcast:
