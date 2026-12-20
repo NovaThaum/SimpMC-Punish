@@ -1,6 +1,7 @@
 package me.simpmc.simpmcpunish.util;
 
 import java.util.regex.Matcher;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -101,6 +102,37 @@ public final class MessageUtil {
             result.append(current);
         }
         return result.toString();
+    }
+
+    /**
+     * Replaces every placeholder in {@code values} in a single pass.
+     *
+     * <p>All tokens are combined into one regular expression, so a rendered
+     * template that contains several placeholders (for example
+     * {@code 第 {page}/{pages} 页}) has every placeholder replaced. Values are
+     * sanitized and inserted literally; a value that happens to contain another
+     * token is never substituted again.</p>
+     */
+    public static String substitute(String template, Map<String, String> values) {
+        if (template == null || template.isEmpty() || values == null || values.isEmpty()) {
+            return template;
+        }
+        StringBuilder pattern = new StringBuilder();
+        for (String token : values.keySet()) {
+            if (pattern.length() > 0) {
+                pattern.append('|');
+            }
+            pattern.append(Pattern.quote(token));
+        }
+        Matcher matcher = Pattern.compile(pattern.toString()).matcher(template);
+        StringBuilder buffer = new StringBuilder(template.length());
+        while (matcher.find()) {
+            String value = values.get(matcher.group());
+            matcher.appendReplacement(buffer,
+                    Matcher.quoteReplacement(sanitizeValue(value == null ? "" : value)));
+        }
+        matcher.appendTail(buffer);
+        return buffer.toString();
     }
 
     private static String convertHexColors(String message) {

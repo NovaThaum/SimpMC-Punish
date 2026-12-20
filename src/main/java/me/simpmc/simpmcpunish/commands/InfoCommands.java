@@ -174,6 +174,12 @@ public class InfoCommands extends CommandSupport {
                     Placeholder.of("{pages}", totalPages)));
             return;
         }
+        if (total == 0) {
+            // An empty list needs no header, filter or pagination footer.
+            boolean filtered = !query.isDefaultTypeFilter() || query.order() != SortOrder.NEWEST_FIRST;
+            sender.sendMessage(this.msg().message(filtered ? "banlist.empty-filtered" : "banlist.empty"));
+            return;
+        }
         sender.sendMessage(this.msg().message("banlist.header",
                 Placeholder.of("{page}", page),
                 Placeholder.of("{pages}", totalPages),

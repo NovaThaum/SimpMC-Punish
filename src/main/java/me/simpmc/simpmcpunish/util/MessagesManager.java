@@ -10,8 +10,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import me.simpmc.simpmcpunish.model.PunishmentType;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -132,24 +130,6 @@ public final class MessagesManager implements MessageSource {
         if (values.isEmpty()) {
             return rendered;
         }
-        // One regex pass over the rendered template: every placeholder is replaced
-        // by its sanitized value and values are never re-scanned, so a reason such
-        // as "{player}" or "&c" cannot trigger a second substitution.
-        StringBuilder pattern = new StringBuilder();
-        for (String token : values.keySet()) {
-            if (pattern.length() > 0) {
-                pattern.append('|');
-            }
-            pattern.append(Pattern.quote(token));
-        }
-        Matcher matcher = Pattern.compile(pattern.toString()).matcher(rendered);
-        StringBuilder buffer = new StringBuilder(rendered.length());
-        while (matcher.find()) {
-            String value = values.get(matcher.group());
-            matcher.appendReplacement(buffer,
-                    Matcher.quoteReplacement(MessageUtil.sanitizeValue(value)));
-        }
-        matcher.appendTail(buffer);
-        return buffer.toString();
+        return MessageUtil.substitute(rendered, values);
     }
 }
