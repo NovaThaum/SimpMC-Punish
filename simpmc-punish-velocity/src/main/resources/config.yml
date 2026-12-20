@@ -1,38 +1,83 @@
 # SimpMC-Punish Velocity
 # 该模块只读取由 Paper 端 SimpMC-Punish 写入的共享 MySQL 数据库。
+# 强烈建议为 Velocity 单独创建一个只有 SELECT 权限的 MySQL 账号，避免代理端误写数据。
+#
+# 修改本文件后可执行 /simpmc-punish-velocity reload（权限 simpmc-punish-velocity.reload）
+# 热重载配置与消息，无需重启代理；但 database.* 与 sync.interval-ms 的变更仍需要重启。
 
 database:
   host: "localhost"
   port: 3306
   database: "simpmc_punish"
-  username: "root"
-  password: "password"
+  # 当前仅支持 mysql；该值只用于管理面板展示数据库类型。
+  engine: "mysql"
+  # 必须填写，留空会导致插件拒绝初始化数据库（处罚功能保持 fail-open）。
+  # 请使用仅具备 SELECT 权限的专用账号，不要使用 root。
+  username: ""
+  password: ""
+  # 处罚执行使用的连接数；管理面板另有独立的 2 连接只读池，不会占用此配额。
   pool-size: 4
+  # 获取连接的超时时间（毫秒）。
   connection-timeout-ms: 5000
+  # 单条查询超时（秒），避免慢查询拖住登录检查。
+  query-timeout-seconds: 3
+  # 使用 SSL 连接数据库；仅在本机或完全可信的内网才应改为 false。
   properties:
-    useSSL: false
+    useSSL: true
     allowPublicKeyRetrieval: true
     serverTimezone: "UTC"
-    characterEncoding: "utf8"
+    characterEncoding: "UTF-8"
+    connectionCollation: "utf8mb4_unicode_ci"
+    # TCP 层超时，避免网络黑洞把连接和线程永久占住（必须大于 query-timeout-seconds）。
+    connectTimeout: 3000
+    socketTimeout: 5000
+    tcpKeepAlive: true
 
 web:
+  # 是否启用内置管理面板。关闭后仅保留处罚执行能力。
   enabled: true
+  # 监听地址。默认仅本机可访问；改为非回环地址时必须配置 web.auth-token。
+  # 面板基于 JDK HttpServer，未对公网做额外防护：如需暴露到公网，请通过 TLS 反向代理，
+  # 并同时设置 JVM 参数 -Djdk.httpserver.maxConnections=<上限> 和
+  # -Dsun.net.httpserver.maxReqTime=<秒> ，避免慢速连接长期占用请求线程。
   host: "127.0.0.1"
   port: 8080
   name: "SimpMC-Punish 管理面板"
+  # 面板访问令牌。留空表示不校验令牌；此时如果 host 不是回环地址，面板会拒绝启动。
+  # 绑定非回环地址时令牌至少 16 个字符，且面板只接受请求头（不走 URL，避免被代理日志记录）：
+  #   Authorization: Bearer <token>  /  X-SimpMC-Token: <token>
+  auth-token: ""
+  # 处理面板请求的线程数。
+  threads: 6
+  # 每 IP 令牌桶限流，超限返回 429。requests-per-second <= 0 表示关闭限流。
+  rate-limit:
+    requests-per-second: 20
+    burst: 40
 
 sync:
-  # 定期读取活动封禁，使一个后端写入的封禁能作用于其他后端上的在线玩家。
-  interval-ms: 500
+  # 定期检测活动封禁是否变化，只有变化时才重新加载全量封禁。
+  # 最小 500ms；默认 2000ms。设置过低会增加数据库压力。变更后需要重启代理。
+  interval-ms: 2000
 
 behavior:
   # true: 后端插件执行 kick 后，玩家从整个代理断开；false: 保留 Velocity 默认重定向行为。
   disconnect-backend-kicks: true
   # 数据库查询失败时是否拒绝登录。建议保持 false，避免数据库故障导致全网无法进入。
   deny-login-on-database-error: false
+
 logging:
+  # 是否记录后端服务器踢出事件。
   backend-kicks: true
+  # 是否记录被处罚玩家再次尝试登录的日志。
   denied-login-attempts: false
+  # 记录处罚执行、切服拦截等控制台日志；拒绝登录由 denied-login-attempts 单独控制。
+  punishment-actions: true
+  # 控制台审计日志配色：auto（默认，仅在真实终端且未设置 NO_COLOR、TERM != dumb 时上色）
+  # 或 true / false。旧配置中的 true/false 布尔值仍然有效。
+  colored-audit: auto
+  # 同一 IP/玩家的拒绝登录日志最短间隔（秒）。
   denied-login-rate-limit-seconds: 30
+  # 数据库错误日志最短间隔（秒），避免刷屏。
   database-error-rate-limit-seconds: 30
+  # 控制台审计日志中原因字段的最大长度。
   max-reason-length: 240

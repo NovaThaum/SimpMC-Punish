@@ -3,368 +3,214 @@ package me.simpmc.simpmcpunish.manager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
-import me.simpmc.simpmcpunish.SimpMCPunish;
-import me.simpmc.simpmcpunish.cache.CacheManager;
-import me.simpmc.simpmcpunish.database.PunishmentDAO;
 import me.simpmc.simpmcpunish.model.Punishment;
 import me.simpmc.simpmcpunish.model.PunishmentType;
-import me.simpmc.simpmcpunish.util.MessageUtil;
-import me.simpmc.simpmcpunish.util.MessagesManager;
-import me.simpmc.simpmcpunish.util.TimeUtil;
+import me.simpmc.simpmcpunish.notify.BukkitPunishmentNotifier;
+import me.simpmc.simpmcpunish.service.PunishResult;
+import me.simpmc.simpmcpunish.service.PunishmentService;
+import me.simpmc.simpmcpunish.util.DurationText;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.Player;
 
-public class PunishmentManager {
-    private final SimpMCPunish plugin;
-    private final PunishmentDAO punishmentDAO;
-    private final CacheManager cacheManager;
-    private final Set<UUID> suppressLeaveMessageFor = ConcurrentHashMap.newKeySet();
+/**
+ * Thin facade over {@link PunishmentService} kept for the command/GUI/listener
+ * call sites.
+ *
+ * <p>It contains no SQL, no locking and no screen building: every method is a
+ * single delegation. New code should depend on the service or notifier directly.</p>
+ */
+public final class PunishmentManager {
+    private final PunishmentService service;
+    private final BukkitPunishmentNotifier notifier;
+    private final DurationText durationText;
 
-    public PunishmentManager(SimpMCPunish plugin, PunishmentDAO punishmentDAO, CacheManager cacheManager) {
-        this.plugin = plugin;
-        this.punishmentDAO = punishmentDAO;
-        this.cacheManager = cacheManager;
-        this.startExpiryTask();
+    public PunishmentManager(PunishmentService service, BukkitPunishmentNotifier notifier, DurationText durationText) {
+        this.service = service;
+        this.notifier = notifier;
+        this.durationText = durationText;
     }
 
-    private MessagesManager msg() {
-        return this.plugin.getMessagesManager();
+    public DurationText durationText() {
+        return this.durationText;
     }
 
-    private void startExpiryTask() {
-        int interval = this.plugin.getConfig().getInt("cache.expiry-check-interval", 60);
-        this.plugin.getSchedulerManager().runAsyncRepeating(() -> this.punishmentDAO.cleanupExpired().thenAccept(count -> {
-            if (count > 0) {
-                this.plugin.getLogger().info("已清理 " + count + " 条过期处罚。");
-                this.cacheManager.clear();
-            }
-        }), interval, interval, TimeUnit.SECONDS);
+    // ------------------------------------------------------------------
+    // Creation
+    // ------------------------------------------------------------------
+
+    public CompletableFuture<PunishResult> ban(UUID targetUuid, String targetName, UUID staffUuid, String staffName,
+                                               String reason) {
+        return this.service.ban(targetUuid, targetName, staffUuid, staffName, reason);
     }
 
-    public CompletableFuture<Punishment> ban(UUID targetUUID, String targetName, UUID staffUUID, String staffName, String reason) {
-        return this.createPunishment(targetUUID, targetName, staffUUID, staffName, PunishmentType.BAN, reason, null);
+    public CompletableFuture<PunishResult> tempban(UUID targetUuid, String targetName, UUID staffUuid,
+                                                   String staffName, long durationMillis, String reason) {
+        return this.service.tempban(targetUuid, targetName, staffUuid, staffName, durationMillis, reason);
     }
 
-    public CompletableFuture<Punishment> tempban(UUID targetUUID, String targetName, UUID staffUUID, String staffName, long durationMillis, String reason) {
-        Instant expiresAt = TimeUtil.getExpiryInstant(durationMillis);
-        return this.createPunishment(targetUUID, targetName, staffUUID, staffName, PunishmentType.TEMPBAN, reason, expiresAt);
+    public CompletableFuture<PunishResult> mute(UUID targetUuid, String targetName, UUID staffUuid, String staffName,
+                                                String reason) {
+        return this.service.mute(targetUuid, targetName, staffUuid, staffName, reason);
     }
 
-    public CompletableFuture<Boolean> unban(UUID targetUUID, UUID staffUUID, String staffName, String reason) {
-        String targetName = Bukkit.getOfflinePlayer((UUID)targetUUID).getName();
-        return this.punishmentDAO.deactivate(targetUUID, staffUUID, staffName, reason != null ? reason : "已解除封禁", PunishmentType.BAN, PunishmentType.TEMPBAN).thenApply(count -> {
-            if (count > 0) {
-                this.cacheManager.invalidateBan(targetUUID);
-                return true;
-            }
-            return false;
-        });
+    public CompletableFuture<PunishResult> tempmute(UUID targetUuid, String targetName, UUID staffUuid,
+                                                    String staffName, long durationMillis, String reason) {
+        return this.service.tempmute(targetUuid, targetName, staffUuid, staffName, durationMillis, reason);
     }
 
-    public CompletableFuture<Punishment> banIp(UUID targetUUID, String targetName, String ipAddress, UUID staffUUID, String staffName, String reason) {
-        Instant expiresAt = null;
-        return this.createBothBans(targetUUID, targetName, ipAddress, staffUUID, staffName, PunishmentType.BAN, PunishmentType.BANIP, reason, expiresAt);
+    public CompletableFuture<PunishResult> warn(UUID targetUuid, String targetName, UUID staffUuid, String staffName,
+                                                String reason) {
+        return this.service.warn(targetUuid, targetName, staffUuid, staffName, reason);
     }
 
-    public CompletableFuture<Punishment> tempbanIp(UUID targetUUID, String targetName, String ipAddress, UUID staffUUID, String staffName, long durationMillis, String reason) {
-        Instant expiresAt = TimeUtil.getExpiryInstant(durationMillis);
-        return this.createBothBans(targetUUID, targetName, ipAddress, staffUUID, staffName, PunishmentType.TEMPBAN, PunishmentType.TEMPBANIP, reason, expiresAt);
+    public CompletableFuture<PunishResult> tempwarn(UUID targetUuid, String targetName, UUID staffUuid,
+                                                    String staffName, long durationMillis, String reason) {
+        return this.service.tempwarn(targetUuid, targetName, staffUuid, staffName, durationMillis, reason);
     }
 
-    public CompletableFuture<Boolean> unbanIp(UUID targetUUID, String ipAddress, UUID staffUUID, String staffName, String reason) {
-        String finalReason = reason != null ? reason : "已解除封禁";
-        String targetName = Bukkit.getOfflinePlayer((UUID)targetUUID).getName();
-        CompletableFuture<Integer> uuidUnban = this.punishmentDAO.deactivate(targetUUID, staffUUID, staffName, finalReason, PunishmentType.BAN, PunishmentType.TEMPBAN);
-        CompletableFuture<Integer> ipUnban = this.punishmentDAO.deactivateIp(ipAddress, staffUUID, staffName, finalReason, PunishmentType.BANIP, PunishmentType.TEMPBANIP);
-        return uuidUnban.thenCombine(ipUnban, (uuidCount, ipCount) -> {
-            if (uuidCount > 0 || ipCount > 0) {
-                this.cacheManager.invalidateBan(targetUUID);
-                this.cacheManager.invalidateIpBan(ipAddress);
-                return true;
-            }
-            return false;
-        });
+    public CompletableFuture<PunishResult> banIp(UUID targetUuid, String targetName, String ipAddress, UUID staffUuid,
+                                                 String staffName, String reason) {
+        return this.service.banIp(targetUuid, targetName, ipAddress, staffUuid, staffName, reason);
     }
 
-    private CompletableFuture<Punishment> createBothBans(UUID targetUUID, String targetName, String ipAddress, UUID staffUUID, String staffName, PunishmentType uuidType, PunishmentType ipType, String reason, Instant expiresAt) {
-        String normalizedIp = this.normalizeIp(ipAddress);
-        Punishment uuidPunishment = new Punishment(targetUUID, targetName, staffUUID, staffName, uuidType, reason, Instant.now(), expiresAt);
-        Punishment ipPunishment = new Punishment(targetUUID, targetName, normalizedIp, staffUUID, staffName, ipType, reason, Instant.now(), expiresAt);
-        return this.punishmentDAO.insertPair(uuidPunishment, ipPunishment).thenApply(ids -> {
-            uuidPunishment.setId(ids[0]);
-            ipPunishment.setId(ids[1]);
-            this.cacheManager.cacheBan(targetUUID, Optional.of(uuidPunishment));
-            this.cacheManager.cacheIpBan(normalizedIp, Optional.of(ipPunishment));
-            this.kickIfOnline(targetUUID, targetName, staffName, ipType, reason, expiresAt);
-            return ipPunishment;
-        });
+    public CompletableFuture<PunishResult> tempbanIp(UUID targetUuid, String targetName, String ipAddress,
+                                                     UUID staffUuid, String staffName, long durationMillis,
+                                                     String reason) {
+        return this.service.tempbanIp(targetUuid, targetName, ipAddress, staffUuid, staffName, durationMillis, reason);
     }
 
-    public CompletableFuture<Punishment> muteIp(UUID targetUUID, String targetName, String ipAddress, UUID staffUUID, String staffName, String reason) {
-        Instant expiresAt = null;
-        return this.createBothMutes(targetUUID, targetName, ipAddress, staffUUID, staffName, PunishmentType.MUTE, PunishmentType.MUTEIP, reason, expiresAt);
+    public CompletableFuture<PunishResult> muteIp(UUID targetUuid, String targetName, String ipAddress, UUID staffUuid,
+                                                  String staffName, String reason) {
+        return this.service.muteIp(targetUuid, targetName, ipAddress, staffUuid, staffName, reason);
     }
 
-    public CompletableFuture<Punishment> tempmuteIp(UUID targetUUID, String targetName, String ipAddress, UUID staffUUID, String staffName, long durationMillis, String reason) {
-        Instant expiresAt = TimeUtil.getExpiryInstant(durationMillis);
-        return this.createBothMutes(targetUUID, targetName, ipAddress, staffUUID, staffName, PunishmentType.TEMPMUTE, PunishmentType.TEMPMUTEIP, reason, expiresAt);
+    public CompletableFuture<PunishResult> tempmuteIp(UUID targetUuid, String targetName, String ipAddress,
+                                                      UUID staffUuid, String staffName, long durationMillis,
+                                                      String reason) {
+        return this.service.tempmuteIp(targetUuid, targetName, ipAddress, staffUuid, staffName, durationMillis,
+                reason);
     }
 
-    private CompletableFuture<Punishment> createBothMutes(UUID targetUUID, String targetName, String ipAddress, UUID staffUUID, String staffName, PunishmentType uuidType, PunishmentType ipType, String reason, Instant expiresAt) {
-        String normalizedIp = this.normalizeIp(ipAddress);
-        Punishment uuidPunishment = new Punishment(targetUUID, targetName, staffUUID, staffName, uuidType, reason, Instant.now(), expiresAt);
-        Punishment ipPunishment = new Punishment(targetUUID, targetName, normalizedIp, staffUUID, staffName, ipType, reason, Instant.now(), expiresAt);
-        return this.punishmentDAO.insertPair(uuidPunishment, ipPunishment).thenApply(ids -> {
-            uuidPunishment.setId(ids[0]);
-            ipPunishment.setId(ids[1]);
-            this.cacheManager.cacheMute(targetUUID, Optional.of(uuidPunishment));
-            this.cacheManager.cacheIpMute(normalizedIp, Optional.of(ipPunishment));
-            this.notifyMute(targetUUID, targetName, staffName, reason, expiresAt);
-            return ipPunishment;
-        });
+    public CompletableFuture<PunishResult> kick(UUID targetUuid, String targetName, UUID staffUuid, String staffName,
+                                                String reason) {
+        return this.service.kick(targetUuid, targetName, staffUuid, staffName, reason);
     }
 
-    public CompletableFuture<Boolean> unmuteIp(UUID targetUUID, String ipAddress, UUID staffUUID, String staffName, String reason) {
-        String finalReason = reason != null ? reason : "已解除禁言";
-        String targetName = Bukkit.getOfflinePlayer((UUID)targetUUID).getName();
-        CompletableFuture<Integer> uuidUnmute = this.punishmentDAO.deactivate(targetUUID, staffUUID, staffName, finalReason, PunishmentType.MUTE, PunishmentType.TEMPMUTE);
-        CompletableFuture<Integer> ipUnmute = this.punishmentDAO.deactivateIp(ipAddress, staffUUID, staffName, finalReason, PunishmentType.MUTEIP, PunishmentType.TEMPMUTEIP);
-        return uuidUnmute.thenCombine(ipUnmute, (uuidCount, ipCount) -> {
-            if (uuidCount > 0 || ipCount > 0) {
-                this.cacheManager.invalidateMute(targetUUID);
-                this.cacheManager.invalidateIpMute(ipAddress);
-                return true;
-            }
-            return false;
-        });
+    public CompletableFuture<PunishResult> executeConfiguredPunishment(UUID targetUuid, String targetName,
+                                                                       UUID staffUuid, String staffName,
+                                                                       PunishmentType type, long durationMillis,
+                                                                       String reason, String sourceCommand) {
+        return this.service.executeConfiguredPunishment(targetUuid, targetName, staffUuid, staffName, type,
+                durationMillis, reason, sourceCommand);
     }
 
-    public CompletableFuture<Punishment> mute(UUID targetUUID, String targetName, UUID staffUUID, String staffName, String reason) {
-        return this.createPunishment(targetUUID, targetName, staffUUID, staffName, PunishmentType.MUTE, reason, null);
+    public CompletableFuture<PunishResult> executeConfiguredPunishment(UUID targetUuid, String targetName,
+                                                                       UUID staffUuid, String staffName,
+                                                                       PunishmentType type, long durationMillis,
+                                                                       String reason, String sourceCommand,
+                                                                       int attempt) {
+        return this.service.executeConfiguredPunishment(targetUuid, targetName, staffUuid, staffName, type,
+                durationMillis, reason, sourceCommand, attempt);
     }
 
-    public CompletableFuture<Punishment> tempmute(UUID targetUUID, String targetName, UUID staffUUID, String staffName, long durationMillis, String reason) {
-        Instant expiresAt = TimeUtil.getExpiryInstant(durationMillis);
-        return this.createPunishment(targetUUID, targetName, staffUUID, staffName, PunishmentType.TEMPMUTE, reason, expiresAt);
+    // ------------------------------------------------------------------
+    // Lifting
+    // ------------------------------------------------------------------
+
+    public CompletableFuture<Boolean> unban(UUID targetUuid, UUID staffUuid, String staffName, String reason) {
+        return this.service.unban(targetUuid, staffUuid, staffName, reason);
     }
 
-    public CompletableFuture<Punishment> warn(UUID targetUUID, String targetName, UUID staffUUID, String staffName, String reason) {
-        return this.createPunishment(targetUUID, targetName, staffUUID, staffName, PunishmentType.WARN, reason, null);
+    public CompletableFuture<Boolean> unban(UUID targetUuid, String targetName, UUID staffUuid, String staffName,
+                                            String reason) {
+        return this.service.unban(targetUuid, targetName, staffUuid, staffName, reason);
     }
 
-    public CompletableFuture<Punishment> tempwarn(UUID targetUUID, String targetName, UUID staffUUID, String staffName, long durationMillis, String reason) {
-        Instant expiresAt = TimeUtil.getExpiryInstant(durationMillis);
-        return this.createPunishment(targetUUID, targetName, staffUUID, staffName, PunishmentType.TEMPWARN, reason, expiresAt);
+    public CompletableFuture<Boolean> unmute(UUID targetUuid, UUID staffUuid, String staffName, String reason) {
+        return this.service.unmute(targetUuid, staffUuid, staffName, reason);
     }
 
-    public CompletableFuture<Punishment> executeConfiguredPunishment(UUID targetUUID, String targetName, UUID staffUUID, String staffName,
-                                                                       PunishmentType type, long durationMillis, String reason, String sourceCommand) {
-        return switch (type) {
-            case BAN -> this.createPunishment(targetUUID, targetName, staffUUID, staffName, type, reason, null, sourceCommand);
-            case TEMPBAN, TEMPMUTE, TEMPWARN -> this.createPunishment(targetUUID, targetName, staffUUID, staffName, type, reason,
-                TimeUtil.getExpiryInstant(durationMillis), sourceCommand);
-            case MUTE, WARN -> this.createPunishment(targetUUID, targetName, staffUUID, staffName, type, reason, null, sourceCommand);
-            case KICK -> this.createKick(targetUUID, targetName, staffUUID, staffName, reason, sourceCommand);
-            default -> CompletableFuture.failedFuture(new IllegalArgumentException("不支持的自定义处罚类型: " + type));
-        };
+    public CompletableFuture<Boolean> unbanIp(UUID targetUuid, String ipAddress, UUID staffUuid, String staffName,
+                                              String reason) {
+        return this.service.unbanIp(targetUuid, ipAddress, staffUuid, staffName, reason);
     }
 
-    public CompletableFuture<Boolean> unmute(UUID targetUUID, UUID staffUUID, String staffName, String reason) {
-        String targetName = Bukkit.getOfflinePlayer((UUID)targetUUID).getName();
-        return this.punishmentDAO.deactivate(targetUUID, staffUUID, staffName, reason != null ? reason : "已解除禁言", PunishmentType.MUTE, PunishmentType.TEMPMUTE).thenApply(count -> {
-            if (count > 0) {
-                this.cacheManager.invalidateMute(targetUUID);
-                return true;
-            }
-            return false;
-        });
+    public CompletableFuture<Boolean> unmuteIp(UUID targetUuid, String ipAddress, UUID staffUuid, String staffName,
+                                               String reason) {
+        return this.service.unmuteIp(targetUuid, ipAddress, staffUuid, staffName, reason);
     }
 
-    public CompletableFuture<Boolean> kick(UUID targetUUID, String targetName, UUID staffUUID, String staffName, String reason) {
-        return this.createKick(targetUUID, targetName, staffUUID, staffName, reason, null)
-            .thenApply(punishment -> true)
-            .exceptionally(exception -> false);
+    public CompletableFuture<Integer> clearWarnings(UUID targetUuid, UUID staffUuid, String staffName, String reason) {
+        return this.service.clearWarnings(targetUuid, staffUuid, staffName, reason);
     }
 
-    private CompletableFuture<Punishment> createKick(UUID targetUUID, String targetName, UUID staffUUID, String staffName,
-                                                      String reason, String sourceCommand) {
-        return CompletableFuture.supplyAsync(() -> Bukkit.getPlayer((UUID)targetUUID)).thenCompose(target -> {
-            if (target == null || !target.isOnline()) {
-                return CompletableFuture.failedFuture(new IllegalStateException("玩家当前不在线"));
-            }
-            Punishment punishment = new Punishment(targetUUID, targetName, staffUUID, staffName, PunishmentType.KICK, reason, Instant.now(), Instant.now());
-            punishment.setActive(false);
-            punishment.setSourceCommand(sourceCommand);
-            return this.punishmentDAO.insert(punishment).thenApply(id -> {
-                punishment.setId(id);
-                Component kickMessage = this.buildDisconnectMessage(targetName, staffName, PunishmentType.KICK, reason, null);
-                this.kickPlayer(target, kickMessage);
-                return punishment;
-            });
-        });
+    // ------------------------------------------------------------------
+    // Queries
+    // ------------------------------------------------------------------
+
+    public CompletableFuture<Optional<Punishment>> getActiveBan(UUID targetUuid) {
+        return this.service.getActiveBan(targetUuid);
     }
 
-    public CompletableFuture<Optional<Punishment>> getActiveBan(UUID targetUUID) {
-        Optional<Punishment> cached = this.cacheManager.getActiveBan(targetUUID);
-        if (cached != null) {
-            return CompletableFuture.completedFuture(cached);
-        }
-        return this.punishmentDAO.getActiveBan(targetUUID).thenApply(opt -> {
-            this.cacheManager.cacheBan(targetUUID, (Optional<Punishment>)opt);
-            return opt;
-        });
-    }
-
-    public CompletableFuture<Optional<Punishment>> getActiveMute(UUID targetUUID) {
-        Optional<Punishment> cached = this.cacheManager.getActiveMute(targetUUID);
-        if (cached != null) {
-            return CompletableFuture.completedFuture(cached);
-        }
-        return this.punishmentDAO.getActiveMute(targetUUID).thenApply(opt -> {
-            this.cacheManager.cacheMute(targetUUID, (Optional<Punishment>)opt);
-            return opt;
-        });
-    }
-
-    public CompletableFuture<List<Punishment>> getHistory(UUID targetUUID) {
-        return this.punishmentDAO.getHistory(targetUUID);
-    }
-
-    public CompletableFuture<Optional<Punishment>> getPunishmentById(int id) {
-        return this.punishmentDAO.getById(id);
-    }
-
-    public CompletableFuture<Integer> countBySourceCommand(UUID targetUUID, String sourceCommand) {
-        return this.punishmentDAO.countBySourceCommand(targetUUID, sourceCommand);
-    }
-
-    public CompletableFuture<List<Punishment>> getActiveWarnings(UUID targetUUID) {
-        return this.punishmentDAO.getActiveWarnings(targetUUID);
-    }
-
-    public CompletableFuture<Integer> clearWarnings(UUID targetUUID, UUID staffUUID, String staffName, String reason) {
-        return this.punishmentDAO.deactivate(targetUUID, staffUUID, staffName,
-                reason != null ? reason : "已清除警告", PunishmentType.WARN, PunishmentType.TEMPWARN);
+    public CompletableFuture<Optional<Punishment>> getActiveMute(UUID targetUuid) {
+        return this.service.getActiveMute(targetUuid);
     }
 
     public CompletableFuture<Optional<Punishment>> getActiveIpBan(String ipAddress) {
-        String normalizedIp = this.normalizeIp(ipAddress);
-        Optional<Punishment> cached = this.cacheManager.getActiveIpBan(normalizedIp);
-        if (cached != null && cached.isPresent()) {
-            return CompletableFuture.completedFuture(cached);
-        }
-        return this.punishmentDAO.getActiveIpBan(normalizedIp).thenApply(opt -> {
-            if (opt.isPresent()) {
-                this.cacheManager.cacheIpBan(normalizedIp, (Optional<Punishment>)opt);
-            }
-            return opt;
-        });
+        return this.service.getActiveIpBan(ipAddress);
     }
 
     public CompletableFuture<Optional<Punishment>> getActiveIpMute(String ipAddress) {
-        String normalizedIp = this.normalizeIp(ipAddress);
-        Optional<Punishment> cached = this.cacheManager.getActiveIpMute(normalizedIp);
-        if (cached != null) {
-            return CompletableFuture.completedFuture(cached);
-        }
-        return this.punishmentDAO.getActiveIpMute(normalizedIp).thenApply(opt -> {
-            this.cacheManager.cacheIpMute(normalizedIp, (Optional<Punishment>)opt);
-            return opt;
-        });
+        return this.service.getActiveIpMute(ipAddress);
     }
 
-    private String normalizeIp(String ip2) {
-        if (ip2 == null) {
-            return null;
-        }
-        if (ip2.startsWith("::ffff:")) {
-            return ip2.substring(7);
-        }
-        return ip2;
+    public CompletableFuture<Optional<Punishment>> findActiveBan(UUID targetUuid, String ipAddress) {
+        return this.service.findActiveBan(targetUuid, ipAddress);
     }
 
-    private CompletableFuture<Punishment> createIpPunishment(UUID targetUUID, String targetName, String ipAddress, UUID staffUUID, String staffName, PunishmentType type, String reason, Instant expiresAt) {
-        Punishment punishment = new Punishment(targetUUID, targetName, ipAddress, staffUUID, staffName, type, reason, Instant.now(), expiresAt);
-        return this.punishmentDAO.insert(punishment).thenApply(id -> {
-            punishment.setId((int)id);
-            if (type.isIpBan()) {
-                this.cacheManager.cacheIpBan(ipAddress, Optional.of(punishment));
-                this.kickIfOnline(targetUUID, targetName, staffName, type, reason, expiresAt);
-            } else if (type.isIpMute()) {
-                this.cacheManager.cacheIpMute(ipAddress, Optional.of(punishment));
-                this.notifyMute(targetUUID, targetName, staffName, reason, expiresAt);
-            }
-            return punishment;
-        });
+    public CompletableFuture<List<Punishment>> getHistory(UUID targetUuid) {
+        return this.service.getHistory(targetUuid);
     }
 
-    private CompletableFuture<Punishment> createPunishment(UUID targetUUID, String targetName, UUID staffUUID, String staffName, PunishmentType type, String reason, Instant expiresAt) {
-        return this.createPunishment(targetUUID, targetName, staffUUID, staffName, type, reason, expiresAt, null);
+    public CompletableFuture<Optional<Punishment>> getPunishmentById(int id) {
+        return this.service.getPunishmentById(id);
     }
 
-    private CompletableFuture<Punishment> createPunishment(UUID targetUUID, String targetName, UUID staffUUID, String staffName,
-                                                            PunishmentType type, String reason, Instant expiresAt, String sourceCommand) {
-        Punishment punishment = new Punishment(targetUUID, targetName, staffUUID, staffName, type, reason, Instant.now(), expiresAt);
-        punishment.setSourceCommand(sourceCommand);
-        return this.punishmentDAO.insert(punishment).thenApply(id -> {
-            punishment.setId((int)id);
-            if (type.isBan()) {
-                this.cacheManager.cacheBan(targetUUID, Optional.of(punishment));
-                this.kickIfOnline(targetUUID, targetName, staffName, type, reason, expiresAt);
-            } else if (type.isMute()) {
-                this.cacheManager.cacheMute(targetUUID, Optional.of(punishment));
-                this.notifyMute(targetUUID, targetName, staffName, reason, expiresAt);
-            }
-            return punishment;
-        });
+    public CompletableFuture<Integer> countBySourceCommand(UUID targetUuid, String sourceCommand) {
+        return this.service.countBySourceCommand(targetUuid, sourceCommand);
     }
 
-    private void kickIfOnline(UUID targetUUID, String playerName, String staffName, PunishmentType type, String reason, Instant expiresAt) {
-        Player target = Bukkit.getPlayer((UUID)targetUUID);
-        if (target != null && target.isOnline()) {
-            Component kickMessage = this.buildDisconnectMessage(playerName, staffName, type, reason, expiresAt);
-            this.kickPlayer(target, kickMessage);
-        }
+    public CompletableFuture<List<Punishment>> getActiveWarnings(UUID targetUuid) {
+        return this.service.getActiveWarnings(targetUuid);
     }
 
-    private void kickPlayer(Player target, Component kickMessage) {
-        this.plugin.getSchedulerManager().runForEntity((Entity)target, () -> {
-            if (!target.isOnline()) {
-                return;
-            }
-            this.suppressLeaveMessageFor.add(target.getUniqueId());
-            target.kick(kickMessage);
-        });
+    public CompletableFuture<Optional<String>> getPlayerIp(UUID targetUuid) {
+        return this.service.getPlayerIp(targetUuid);
+    }
+
+    public CompletableFuture<Optional<String>> getActiveIpBanByUUID(UUID targetUuid) {
+        return this.service.getActiveIpBanByUUID(targetUuid);
+    }
+
+    public CompletableFuture<Optional<String>> getActiveIpMuteByUUID(UUID targetUuid) {
+        return this.service.getActiveIpMuteByUUID(targetUuid);
+    }
+
+    // ------------------------------------------------------------------
+    // Server-side screens
+    // ------------------------------------------------------------------
+
+    public Component buildDisconnectMessage(String playerName, String staffName, PunishmentType type,
+                                            String reason, Instant expiresAt) {
+        return this.notifier.buildDisconnectMessage(playerName, staffName, type, reason, expiresAt);
     }
 
     public boolean consumeKickLeaveMessageSuppression(UUID playerUuid) {
-        return this.suppressLeaveMessageFor.remove(playerUuid);
+        return this.notifier.consumeKickLeaveMessageSuppression(playerUuid);
     }
 
-    private void notifyMute(UUID targetUUID, String playerName, String staffName, String reason, Instant expiresAt) {
-        Player target = Bukkit.getPlayer((UUID)targetUUID);
-        if (target != null && target.isOnline()) {
-            String muteMsg = this.msg().getMessage("punishments.mute.applied", "{reason}", reason != null ? reason : "未填写原因", "{expires}", TimeUtil.formatRemaining(expiresAt), "{player}", playerName != null ? playerName : "未知玩家", "{staff}", staffName != null ? staffName : "控制台");
-            target.sendMessage(MessageUtil.toComponent(muteMsg));
-        }
-    }
-
-    public Component buildDisconnectMessage(String playerName, String staffName, PunishmentType type, String reason, Instant expiresAt) {
-        if (type == PunishmentType.KICK) {
-            return MessageUtil.toKickDisconnectComponent(reason);
-        }
-        if (type.preventsLogin()) {
-            return MessageUtil.toBanDisconnectComponent(reason, expiresAt, type.isIpBan());
-        }
-        return MessageUtil.toComponent("未定义的断开消息");
+    public String resolveName(UUID uuid) {
+        return this.notifier.resolveName(uuid);
     }
 }
-
-

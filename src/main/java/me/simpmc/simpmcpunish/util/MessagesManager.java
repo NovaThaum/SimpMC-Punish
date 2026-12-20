@@ -1,21 +1,36 @@
 package me.simpmc.simpmcpunish.util;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.IOException;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import me.simpmc.simpmcpunish.model.PunishmentType;
+import net.kyori.adventure.text.Component;
 import org.bukkit.configuration.Configuration;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public final class MessagesManager {
-    private static final String V2_MUTE_BLOCKED = "&c&l你已被禁言\n&7执行者: &f{staff}\n&7原因: &f{reason}\n&7到期: &f{expires}";
+/**
+ * Loads {@code messages.yml} and renders message templates.
+ *
+ * <p>Templates are trusted text from the config file. Values supplied by players
+ * or staff must be passed as {@link Placeholder}s and are always inserted as
+ * literal components, which makes markup injection impossible.</p>
+ */
+public final class MessagesManager implements MessageSource {
+    private static final String DEFAULT_PREFIX = "&8[&c&lSimpMC-Punish&8]&r ";
+
     private final JavaPlugin plugin;
-    private FileConfiguration messagesConfig;
+    private volatile FileConfiguration messagesConfig;
     private File messagesFile;
 
     public MessagesManager(JavaPlugin plugin) {
@@ -24,96 +39,103 @@ public final class MessagesManager {
     }
 
     public void loadMessages() {
-        this.messagesFile = new File(this.plugin.getDataFolder(), "messages.yml");
-        if (!this.messagesFile.exists()) {
-            this.plugin.saveResource("messages.yml", false);
+        try {
+            File file = new File(this.plugin.getDataFolder(), "messages.yml");
+            if (!file.exists()) {
+                this.plugin.saveResource("messages.yml", false);
+            }
+            FileConfiguration loaded = YamlConfiguration.loadConfiguration(file);
+            InputStream defaultStream = this.plugin.getResource("messages.yml");
+            if (defaultStream != null) {
+                try (Reader reader = new InputStreamReader(defaultStream, StandardCharsets.UTF_8)) {
+                    loaded.setDefaults((Configuration) YamlConfiguration.loadConfiguration(reader));
+                } catch (IOException exception) {
+                    this.plugin.getLogger().warning("读取内置 messages.yml 失败: " + exception.getMessage());
+                }
+            }
+            // Publish only after a complete, successful load so other threads never
+            // see a partially initialised configuration.
+            this.messagesFile = file;
+            this.messagesConfig = loaded;
+        } catch (RuntimeException exception) {
+            if (this.messagesConfig == null) {
+                throw exception;
+            }
+            this.plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                    "加载 messages.yml 失败，继续使用上一份配置", exception);
         }
-        this.messagesConfig = YamlConfiguration.loadConfiguration((File)this.messagesFile);
-        InputStream defaultStream = this.plugin.getResource("messages.yml");
-        YamlConfiguration defaultConfig = null;
-        if (defaultStream != null) {
-            defaultConfig = YamlConfiguration.loadConfiguration((Reader)new InputStreamReader(defaultStream, StandardCharsets.UTF_8));
-            this.messagesConfig.setDefaults((Configuration)defaultConfig);
-        }
-        this.migrateLegacyValues(defaultConfig);
     }
 
     public void reload() {
         this.loadMessages();
     }
 
-    public String getMessage(String path) {
-        return this.messagesConfig.getString(path, "");
+    /** Returns the raw template without any colour conversion. */
+    public String raw(String path) {
+        return this.raw(path, "");
     }
 
-    public String getMessage(String path, String defaultValue) {
-        return this.messagesConfig.getString(path, defaultValue);
+    /** Returns the raw template or {@code fallback} when the key is missing. */
+    @Override
+    public String raw(String path, String fallback) {
+        String value = this.messagesConfig.getString(path);
+        return value == null ? fallback : value;
     }
 
-    public String getMessage(String path, String ... replacements) {
-        String message = this.getMessage(path);
-        if (message == null || replacements.length == 0) {
-            return message;
+    /**
+     * Renders a message template into a component, substituting placeholders as
+     * literal text. Unknown placeholders are left untouched.
+     */
+    public Component message(String path, Placeholder... placeholders) {
+        return this.render(this.raw(path), placeholders);
+    }
+
+    /** Renders every line of a string list message. */
+    public List<Component> messageList(String path, Placeholder... placeholders) {
+        List<String> lines = this.messagesConfig.getStringList(path);
+        List<Component> result = new ArrayList<>(lines.size());
+        for (String line : lines) {
+            result.add(this.render(line, placeholders));
         }
-        for (int i = 0; i < replacements.length - 1; i += 2) {
-            message = message.replace(replacements[i], replacements[i + 1]);
+        return result;
+    }
+
+    /** Renders the plugin prefix. */
+    public Component prefix() {
+        return this.render(this.raw("prefix", DEFAULT_PREFIX));
+    }
+
+    /** Returns the localised display name of a punishment type. */
+    public String typeName(PunishmentType type) {
+        if (type == null) {
+            return "";
         }
-        return message;
-    }
-
-    public List<String> getMessageList(String path) {
-        return this.messagesConfig.getStringList(path);
-    }
-
-    public List<String> getMessageList(String path, String ... replacements) {
-        List<String> messages = this.getMessageList(path);
-        if (messages.isEmpty() || replacements.length == 0) {
-            return messages;
-        }
-        return messages.stream().map(msg -> {
-            String result = msg;
-            for (int i = 0; i < replacements.length - 1; i += 2) {
-                result = result.replace(replacements[i], replacements[i + 1]);
-            }
-            return result;
-        }).toList();
-    }
-
-    public String getPrefix() {
-        return this.getMessage("prefix", "&8[&c&lSimpMC-Punish&8]&r ");
+        String value = this.messagesConfig.getString("types." + type.name());
+        return value == null || value.isBlank() ? type.getDisplayName() : value;
     }
 
     public FileConfiguration getConfig() {
         return this.messagesConfig;
     }
 
-    private void migrateLegacyValues(YamlConfiguration defaults) {
-        boolean changed = false;
-        for (String path : this.messagesConfig.getKeys(true)) {
-            if (!this.messagesConfig.isString(path)) {
-                continue;
+    private Component render(String template, Placeholder... placeholders) {
+        Component component = MessageUtil.parseTemplate(template);
+        if (component == null || component.equals(Component.empty()) || placeholders.length == 0) {
+            return component == null ? Component.empty() : component;
+        }
+        Map<String, String> values = new LinkedHashMap<>();
+        for (Placeholder placeholder : placeholders) {
+            if (placeholder != null && placeholder.token() != null) {
+                values.put(placeholder.token(), placeholder.value() == null ? "" : placeholder.value());
             }
-            String value = this.messagesConfig.getString(path);
-            if (value == null || !value.contains("SimpBan")) {
-                continue;
+        }
+        if (values.isEmpty()) {
+            return component;
+        }
+        return component.replaceText(builder -> {
+            for (Map.Entry<String, String> entry : values.entrySet()) {
+                builder.matchLiteral(entry.getKey()).replacement(Component.text(entry.getValue()));
             }
-            this.messagesConfig.set(path, value.replace("SimpBan", "SimpMC-Punish"));
-            changed = true;
-        }
-        if (defaults != null && V2_MUTE_BLOCKED.equals(this.messagesConfig.getString("punishments.mute.blocked", "").trim())) {
-            this.messagesConfig.set("punishments.mute.blocked", defaults.getString("punishments.mute.blocked"));
-            changed = true;
-        }
-        if (!changed) {
-            return;
-        }
-        try {
-            this.messagesConfig.save(this.messagesFile);
-            this.plugin.getLogger().info("已迁移 messages.yml 中的旧品牌或 2.x 断开页面默认值。");
-        } catch (IOException exception) {
-            this.plugin.getLogger().warning("无法保存 messages.yml 品牌迁移结果: " + exception.getMessage());
-        }
+        });
     }
 }
-
-

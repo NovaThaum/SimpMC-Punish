@@ -1,7 +1,5 @@
 package me.simpmc.simpmcpunish.velocity;
 
-import java.time.Duration;
-import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
@@ -53,34 +51,10 @@ public final class VelocityMessageRenderer {
         return truncate(WHITESPACE.matcher(oneLine).replaceAll(" ").trim());
     }
 
-    public String auditReason(String reason) {
-        return auditReason(reason == null ? Component.empty() : Component.text(reason));
-    }
-
     public String truncate(String value) {
         if (value.length() <= this.maxReasonLength) {
             return value;
         }
         return value.substring(0, this.maxReasonLength - 1) + "…";
     }
-
-    private static String formatRemaining(Instant expiresAt) {
-        if (expiresAt == null) {
-            return "永久";
-        }
-        long seconds = Math.max(0L, Duration.between(Instant.now(), expiresAt).toSeconds());
-        if (seconds < 60L) {
-            return seconds + "秒";
-        }
-        long minutes = seconds / 60L;
-        if (minutes < 60L) {
-            return minutes + "分钟";
-        }
-        long hours = minutes / 60L;
-        if (hours < 24L) {
-            return hours + "小时";
-        }
-        return (hours / 24L) + "天";
-    }
-
 }

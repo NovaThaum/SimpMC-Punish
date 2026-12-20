@@ -1,6 +1,28 @@
 prefix: "&8[&c&lSimpMC-Punish&8]&r "
 
+# 通用文本
+common:
+  # 执行者为控制台时显示 / 存储的名称（历史、封禁列表与提示中使用）。
+  # 注意：该值会作为纯文本写入数据库并出现在占位符中，请不要填写颜色代码。
+  console: "控制台"
+  # 到达封禁时长后由系统自动停用的记录，在历史/详情中显示为该标签。
+  system-expired: "系统自动过期"
+
+console:
+  banner:
+    - ""
+    - "&8========================================"
+    - "&cSimpMC-Punish &7v{version}"
+    - "&7专业 Minecraft 处罚管理系统"
+    - "&7作者: &eGPT5.5, Minecraft0122, SimpMC"
+    - "&8模块: &a数据库 &8| &a缓存 &8| &a审计"
+    - "&8========================================"
+    - ""
+
 punishments:
+  no-reason: "未填写原因"
+  already-active: "&e{player} 当前已处于生效中的{type}状态（到期: {expires}），未重复处罚。"
+
   ban:
     broadcast:
       enabled: true
@@ -18,6 +40,7 @@ punishments:
       enabled: true
       message: "&a{staff} &7解除了 &a{player} &7的封禁"
     success: "&a已解除 {player} 的封禁"
+    default-reason: "已解除封禁"
 
   mute:
     blocked: |
@@ -41,6 +64,7 @@ punishments:
       enabled: true
       message: "&e{staff} &7警告了 &e{player} &7原因: &f{reason}"
     success: "&a已警告 {player}"
+    notify: "&e你收到了一个警告！&7执行者: &f{staff} &7原因: &f{reason} &7到期: &f{expires}"
 
   tempwarn:
     broadcast:
@@ -54,12 +78,15 @@ punishments:
       message: "&a{staff} &7解除了 &a{player} &7的禁言"
     notify: "&a你的禁言已被解除。"
     success: "&a已解除 {player} 的禁言"
+    default-reason: "已解除禁言"
 
   kick:
     broadcast:
       enabled: true
       message: "&9{staff} &7踢出了 &9{player} &7原因: &f{reason}"
     success: "&a已踢出 {player}"
+    screen: "&c你已被踢出服务器\n&7执行者: &f{staff}\n&7原因: &f{reason}"
+    executed-reason: "已执行踢出"
 
   banip:
     broadcast:
@@ -78,6 +105,7 @@ punishments:
       enabled: true
       message: "&a{staff} &7解除了 &a{player} &7的 IP 封禁 (&f{ip}&7)"
     success: "&a已解除 {player} 的 IP 封禁"
+    default-reason: "已解除 IP 封禁"
 
   muteip:
     broadcast:
@@ -96,15 +124,20 @@ punishments:
       enabled: true
       message: "&a{staff} &7解除了 &a{player} &7的 IP 禁言 (&f{ip}&7)"
     success: "&a已解除 {player} 的 IP 禁言"
+    default-reason: "已解除 IP 禁言"
 
 banlist:
   header: "&8&m---------------- &c&l封禁列表 &8&m---------------- &7第 {page}/{pages} 页，共 {total} 条"
+  filter: "&7筛选: &f{types} &8| &7排序: &f{order}"
+  all-types: "全部封禁类型"
+  order-newest: "最新优先"
+  order-oldest: "最早优先"
   entry:
     - "&8#{index} &c{target} &8- &f{type}"
     - "&7  执行者: &f{staff} &8| &7剩余: &f{expires} &8| &7封禁时间: &f{created}"
     - "&7  原因: &f{reason}"
   empty: "&7当前没有生效中的封禁。"
-  footer: "&8&m-------------------------------------------------- &7使用 &f/banlist <页码> &7翻页"
+  footer: "&8&m-------------------------------------------------- &7翻页 &f/banlist <页码> &8| &7筛选 &f/banlist type:BAN,TEMPBAN &8| &7排序 &f/banlist order:oldest"
   invalid-page: "&c页码必须是大于 0 的整数。"
   page-out-of-range: "&c该页不存在，当前共有 {pages} 页。"
   error: "&c读取封禁列表失败，请查看控制台日志。"
@@ -117,9 +150,26 @@ errors:
   not-muted: "&c{player} 当前没有被禁言。"
   invalid-duration: "&c时长格式无效！示例: 1h, 30m, 7d。"
   no-permission: "&c你没有权限执行该操作。"
+  database-unavailable: "&c无法验证处罚状态，请稍后重试。"
+  unban-failed: "&c解除封禁失败，请检查控制台日志；若存在同名玩家，请使用 /unban <UUID>。"
+  kick-failed: "&c踢出玩家失败，请检查控制台日志。"
+  punish-failed: "&c执行处罚失败，请检查控制台日志。"
+  history-failed: "&c读取处罚历史失败，请查看控制台日志。"
+  not-ip-banned: "&c{player} 当前没有 IP 封禁。"
+  not-ip-muted: "&c{player} 当前没有 IP 禁言。"
+  no-ip-record: "&c没有找到 {player} 的历史 IP 记录。"
+  ip-unresolved: "&c无法解析该玩家的 IP 地址。"
+  ip-lookup-failed: "&c读取玩家 IP 记录失败，请查看控制台日志。"
+  unban-ip-hint: "&7提示: &e{player} &7的账号封禁仍然生效，如需解除请使用 &f/unban {player}"
+  unmute-ip-hint: "&7提示: &e{player} &7的账号禁言仍然生效，如需解除请使用 &f/unmute {player}"
+  console-unsupported: "&c该命令只能在游戏内使用。"
+  usage: "&c用法: &f{usage}"
+  invalid-argument: "&c参数无效。示例: &f/banlist 2 type:BAN,TEMPBAN order:oldest"
 
 escalation:
   applied: "&e{staff} &7通过 &e/{command} &7第 &f{count} &7次处罚了 &e{player} &7：&c{punishment}"
+  error: "&c执行自定义处罚失败，请查看控制台日志。"
+  invalid-step: "&c自定义处罚步骤配置无效: &f{step} &7({error})"
 
 warnings:
   header: "&8&m---------------- &e&l{player} 的当前警告 &8&m---------------- &7共 {total} 条"
@@ -129,11 +179,137 @@ warnings:
   empty: "&7该玩家当前没有生效中的警告。"
   error: "&c读取警告列表失败，请查看控制台日志。"
   cleared: "&e{staff} &7清除了 &e{player} &7的 &f{count} &7条生效警告"
+  default-reason: "已清除警告"
+
+# /punishinfo 输出，#{id} 等占位符会以纯文本替换。
+punishinfo:
+  header: "&8&m---------------- &c&l处罚详情 &8&m----------------"
+  id: "&7编号: &f#{id}"
+  player: "&7玩家: &f{player}"
+  type: "&7类型: &f{type}"
+  reason: "&7原因: &f{reason}"
+  staff: "&7执行者: &f{staff}"
+  created: "&7创建时间: &f{created}"
+  expires: "&7到期时间: &f{expires}"
+  status-active: "&7状态: &a生效中"
+  status-removed: "&7状态: &c已移除"
+  status-expired: "&7状态: &e已过期"
+  removed-by: "&7移除者: &f{staff}"
+  remove-reason: "&7移除原因: &f{reason}"
+  removed-at: "&7移除时间: &f{created}"
+  footer: "&8&m--------------------------------------------------"
+  invalid-id: "&c处罚编号必须是正整数。"
+  not-found: "&c找不到处罚编号 #{id}。"
+  error: "&c读取处罚记录失败，请查看控制台日志。"
+  unknown-player: "未知玩家"
+  unknown-target: "未知目标"
+
+# /simpunish help 帮助页。line 会按顺序输出，permission 为空表示所有人可见。
+help:
+  header: "&8&m━━━━━━━━━━━━━━━━━━━━&r &c&lSimpMC-Punish 帮助 &8&m━━━━━━━━━━━━━━━━━━━━"
+  footer: "&8&m━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+  entries:
+    - permission: "simpmc-punish.ban"
+      line: "&c/ban &7<玩家> [原因] &8- &f永久封禁玩家"
+    - permission: "simpmc-punish.tempban"
+      line: "&c/tempban &7<玩家> <时长> [原因] &8- &f临时封禁玩家"
+    - permission: "simpmc-punish.unban"
+      line: "&c/unban &7<玩家|UUID> &8- &f解除玩家封禁"
+    - permission: "simpmc-punish.banlist"
+      line: "&c/banlist &7[页码] [type:...] [order:...] &8- &f查看当前封禁列表（可筛选与排序）"
+    - permission: "simpmc-punish.mute"
+      line: "&e/mute &7<玩家> [原因] &8- &f永久禁言玩家"
+    - permission: "simpmc-punish.tempmute"
+      line: "&e/tempmute &7<玩家> <时长> [原因] &8- &f临时禁言玩家"
+    - permission: "simpmc-punish.unmute"
+      line: "&e/unmute &7<玩家> &8- &f解除玩家禁言"
+    - permission: "simpmc-punish.warn"
+      line: "&e/warn &7<玩家> [原因] &8- &f警告玩家"
+    - permission: "simpmc-punish.tempwarn"
+      line: "&e/tempwarn &7<玩家> <时长> [原因] &8- &f临时警告玩家"
+    - permission: "simpmc-punish.warnings"
+      line: "&e/warnings &7<玩家> &8- &f查看当前警告"
+    - permission: "simpmc-punish.clearwarnings"
+      line: "&e/clearwarnings &7<玩家> &8- &f清除当前警告"
+    - permission: "simpmc-punish.punishinfo"
+      line: "&e/punishinfo &7<编号> &8- &f查看处罚详情"
+    - permission: "simpmc-punish.banip"
+      line: "&d/banip &7<玩家> [原因] &8- &f封禁玩家 IP"
+    - permission: "simpmc-punish.tempbanip"
+      line: "&d/tempbanip &7<玩家> <时长> [原因] &8- &f临时封禁玩家 IP"
+    - permission: "simpmc-punish.unbanip"
+      line: "&d/unbanip &7<玩家> &8- &f解除玩家 IP 封禁"
+    - permission: "simpmc-punish.muteip"
+      line: "&b/muteip &7<玩家> [原因] &8- &f禁言玩家 IP"
+    - permission: "simpmc-punish.tempmuteip"
+      line: "&b/tempmuteip &7<玩家> <时长> [原因] &8- &f临时禁言玩家 IP"
+    - permission: "simpmc-punish.unmuteip"
+      line: "&b/unmuteip &7<玩家> &8- &f解除玩家 IP 禁言"
+    - permission: "simpmc-punish.kick"
+      line: "&6/kick &7<玩家> [原因] &8- &f踢出玩家"
+    - permission: "simpmc-punish.punish"
+      line: "&a/punish &7<玩家> &8- &f打开处罚菜单界面"
+    - permission: "simpmc-punish.history"
+      line: "&a/history &7<玩家> &8- &f查看处罚历史"
+    - permission: "simpmc-punish.admin"
+      line: "&c/simpunish 重载 &8- &f重载配置"
+    - permission: "simpmc-punish.admin"
+      line: "&c/simpunish status &8- &f查看运行状态与生效设置"
+    - permission: "simpmc-punish.admin"
+      line: "&c/simpunish audit [数量] &8- &f查看最近的审计日志"
+    - permission: "simpmc-punish.help"
+      line: "&c/simpunish 帮助 &8- &f显示帮助菜单"
+    - permission: ""
+      line: "&7时长格式: &f1s, 30m, 6h, 7d, 4w, 1M, 1y"
+
+# /simpunish reload 反馈
+admin:
+  reload:
+    success: "&aSimpMC-Punish 配置已重载。&7（数据库连接池大小与缓存容量需要完整重启才能生效）"
+    failed: "&c重载失败，请查看控制台日志。"
+
+# /simpunish status 运行状态与生效设置
+status:
+  header: "&8&m---------------- &c&lSimpMC-Punish 状态 &8&m----------------"
+  database: "&7数据库: &f{type} &8| &7状态 &f{state} &8| &7连接 &f{active}&7/&f{total} &8| &7空闲 &f{idle} &8| &7等待 &f{awaiting} &8| &7获取连接超时 &f{timeout}ms"
+  state-connected: "已连接"
+  state-degraded: "已降级"
+  executor: "&7数据库任务队列: &f{queued}"
+  cache-header: "&7缓存:"
+  cache-line: "&8 - &f{name}: &f{size} 条 &8| &7命中率 &f{hitrate} &8| &7淘汰 &f{evictions}"
+  cache-name:
+    ban: "封禁"
+    mute: "禁言"
+    ip-ban: "IP 封禁"
+    ip-mute: "IP 禁言"
+  service: "&7服务: &f处罚锁 &e{locked} &8| &f输入会话 &e{sessions} &8| &f离开消息抑制 &e{suppressed}"
+  enabled: "开启"
+  disabled: "关闭"
+  settings-header: "&7生效设置:"
+  settings-behavior: "&8 - &7数据库异常时: 拒绝登录 &f{deny-login} &8| &7拦截聊天 &f{block-chat}"
+  settings-cache: "&8 - &7缓存 TTL: 处罚 &f{ban-expiry} 分钟 &8| &7未处罚 &f{negative} 秒 &8| &7禁言 &f{mute} 秒 &8| &7未禁言 &f{mute-negative} 秒 &8| &7容量 &f{max-size}"
+  settings-timeouts: "&8 - &7检查超时: 登录 &f{login-timeout}ms &8| &7聊天 &f{mute-timeout}ms"
+  settings-misc: "&8 - &7历史保留: &f{retention} &8| &7通知权限: &f{notification} &8| &7绕过权限: &f{bypass} &8| &7递进命令: &f{escalations}"
+  retention-never: "0（永不删除）"
+  retention-days: "{days} 天"
+  footer: "&8&m--------------------------------------------------"
+
+# /simpunish audit 审计日志尾部
+audit:
+  header: "&8&m---------------- &c&l审计日志 &8&m---------------- &7最后 {count} 条"
+  entry: "&7{line}"
+  empty: "&7审计日志为空或尚未生成。"
+  invalid-count: "&c数量必须是 1 到 100 的整数。"
+  error: "&c读取审计日志失败，请查看控制台日志。"
+  footer: "&8&m--------------------------------------------------"
 
 gui:
   punish:
     title: "&c&l处罚 &8> &e{player}"
     items:
+      glass-pane:
+        material: GRAY_STAINED_GLASS_PANE
+        name: " "
       ban:
         material: BARRIER
         name: "&c&l永久封禁"
@@ -189,6 +365,7 @@ gui:
           - ""
           - "&e点击关闭"
       player-head:
+        material: PLAYER_HEAD
         name: "&e{player}"
         lore:
           - ""
@@ -226,6 +403,16 @@ gui:
           - "&7示例: 2h30m, 5d"
           - ""
           - "&e点击输入"
+      # 由 config.yml durations.presets 生成的通用按钮；{duration} 为格式化后的时长，{raw} 为配置中的原始写法。
+      preset:
+        material: CLOCK
+        name: "&a{duration}"
+        lore:
+          - ""
+          - "&7时长: &f{duration}"
+          - "&7配置写法: &f{raw}"
+          - ""
+          - "&e点击执行"
       1h:
         material: LIME_DYE
         name: "&a1 小时"
@@ -286,6 +473,9 @@ gui:
   history:
     title: "&d&l历史记录 &8> &e{player} &7(第 {page} 页)"
     items:
+      glass-pane:
+        material: GRAY_STAINED_GLASS_PANE
+        name: " "
       prev-page:
         material: ARROW
         name: "&a上一页"
@@ -305,11 +495,31 @@ gui:
           - ""
           - "&e点击返回"
       player-head:
+        material: PLAYER_HEAD
         name: "&e{player}"
         lore:
           - ""
-          - "&7处罚总数: &f{total}"
+          - "&7最近记录: &f{total} &7条（最多 {limit} 条）"
           - "&7生效中: &f{active}"
+          - "&7页码: &f{page}&7/&f{pages}"
+    # 单条处罚记录的按钮
+    item:
+      name: "&7{type} &8#{id}"
+      lore:
+        - "&7类型: &f{type}"
+        - "&7原因: &f{reason}"
+        - "&7执行者: &f{staff}"
+        - "&7时间: &f{created}"
+        - "&7时长: &f{duration}"
+        - "&7状态: &f{status}"
+      removed:
+        - "&7移除者: &f{staff}"
+        - "&7移除原因: &f{reason}"
+        - "&7移除时间: &f{created}"
+    status:
+      active: "生效中"
+      expired: "已过期"
+      removed: "已移除"
 
 input:
   reason:
@@ -318,12 +528,15 @@ input:
     target: "&7目标: &e{player}"
     type: "&7类型: {type}"
     duration: "&7时长: &f{duration}"
+    no-duration: "不适用"
     instruction: "&7请在聊天栏输入原因，输入 &c取消 &7取消操作。"
     cancelled: "&c已取消处罚。"
     timeout: "&c处罚已取消（输入超时）。"
     no-permission: "&c你没有权限使用该处罚类型。"
     error: "&c执行处罚时出现错误，请查看控制台。"
     loading-history: "&7正在加载处罚历史..."
+    too-long: "&c原因过长（最多 {max} 个字符），请重新输入。"
+    empty-hint: "&7不填写原因时会自动记录为“未填写原因”。"
 
   custom-duration:
     header: "&8&m----------------------------------------"
@@ -346,4 +559,36 @@ input:
 
 online-yes: "&a在线"
 online-no: "&c离线"
-duration-permanent: "永久"
+
+# 时间文本（TimeUtil / DurationText 使用）
+duration:
+  permanent: "永久"
+  expired: "已过期"
+  less-than-second: "< 1 秒"
+  days: "{days} 天"
+  hours: "{hours} 小时"
+  minutes: "{minutes} 分钟"
+  seconds: "{seconds} 秒"
+
+date:
+  # 常规日期显示格式（Java DateTimeFormatter 语法）。
+  format: "yyyy-MM-dd HH:mm"
+  # 原版封禁页到期时间格式，需与 Minecraft 客户端保持一致。
+  ban-format: "yyyy-MM-dd 'at' HH:mm:ss z"
+  # 留空表示使用服务器系统时区；可填 Asia/Shanghai 等。
+  zone: ""
+  never: "从不"
+
+# 处罚类型显示名（可按需翻译）
+types:
+  BAN: "永久封禁"
+  TEMPBAN: "临时封禁"
+  BANIP: "IP 封禁"
+  TEMPBANIP: "临时 IP 封禁"
+  MUTE: "永久禁言"
+  TEMPMUTE: "临时禁言"
+  MUTEIP: "IP 禁言"
+  TEMPMUTEIP: "临时 IP 禁言"
+  WARN: "警告"
+  TEMPWARN: "临时警告"
+  KICK: "踢出"

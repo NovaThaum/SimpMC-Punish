@@ -6,15 +6,18 @@
 
     <groupId>me.simpmc</groupId>
     <artifactId>simpmc-punish-velocity</artifactId>
-    <version>3.3.1</version>
+    <version>3.4.0</version>
     <packaging>jar</packaging>
 
     <name>SimpMC-Punish Velocity</name>
-    <description>SimpMC-Punish 的 Velocity 只读数据库执行模块</description>
+    <description>SimpMC-Punish 的 Velocity 全网处罚执行与管理面板</description>
 
     <properties>
         <java.version>21</java.version>
-        <velocity.version>4.1.0-SNAPSHOT</velocity.version>
+        <!-- 固定到已发布的 velocity-api 稳定版本，避免 SNAPSHOT 依赖导致构建不可复现。 -->
+        <velocity.version>4.4.1</velocity.version>
+        <mockito.version>5.24.0</mockito.version>
+        <bytebuddy.version>1.18.11</bytebuddy.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -63,26 +66,27 @@
                 <configuration>
                     <createDependencyReducedPom>false</createDependencyReducedPom>
                     <relocations>
+                        <!-- HikariCP -->
                         <relocation>
                             <pattern>com.zaxxer.hikari</pattern>
                             <shadedPattern>me.simpmc.simpmcpunish.velocity.lib.hikari</shadedPattern>
                         </relocation>
+                        <!-- MySQL Connector/J -->
                         <relocation>
                             <pattern>com.mysql</pattern>
                             <shadedPattern>me.simpmc.simpmcpunish.velocity.lib.mysql</shadedPattern>
                         </relocation>
+                        <!-- MySQL Connector/J 依赖的 protobuf（X DevAPI 使用），不重定位会污染代理 classpath -->
+                        <relocation>
+                            <pattern>com.google.protobuf</pattern>
+                            <shadedPattern>me.simpmc.simpmcpunish.velocity.lib.protobuf</shadedPattern>
+                        </relocation>
+                        <!-- SnakeYAML -->
                         <relocation>
                             <pattern>org.yaml.snakeyaml</pattern>
                             <shadedPattern>me.simpmc.simpmcpunish.velocity.lib.snakeyaml</shadedPattern>
                         </relocation>
-                        <relocation>
-                            <pattern>io.javalin</pattern>
-                            <shadedPattern>me.simpmc.simpmcpunish.velocity.lib.javalin</shadedPattern>
-                        </relocation>
-                        <relocation>
-                            <pattern>org.eclipse.jetty</pattern>
-                            <shadedPattern>me.simpmc.simpmcpunish.velocity.lib.jetty</shadedPattern>
-                        </relocation>
+                        <!-- Gson（管理面板 JSON） -->
                         <relocation>
                             <pattern>com.google.gson</pattern>
                             <shadedPattern>me.simpmc.simpmcpunish.velocity.lib.gson</shadedPattern>
@@ -98,6 +102,17 @@
                                 <exclude>META-INF/*.SF</exclude>
                                 <exclude>META-INF/*.DSA</exclude>
                                 <exclude>META-INF/*.RSA</exclude>
+                                <exclude>META-INF/SIG-*</exclude>
+                                <exclude>module-info.class</exclude>
+                                <exclude>META-INF/versions/*/module-info.class</exclude>
+                                <exclude>META-INF/versions/*/*.SF</exclude>
+                                <exclude>META-INF/versions/*/*.DSA</exclude>
+                                <exclude>META-INF/versions/*/*.RSA</exclude>
+                                <!-- 仅注解、无运行时代码的依赖，直接排除 -->
+                                <exclude>org/jetbrains/annotations/**</exclude>
+                                <exclude>com/google/errorprone/**</exclude>
+                                <exclude>org/jspecify/**</exclude>
+                                <exclude>org/checkerframework/**</exclude>
                             </excludes>
                         </filter>
                     </filters>
@@ -135,11 +150,6 @@
             <version>2.3</version>
         </dependency>
         <dependency>
-            <groupId>io.javalin</groupId>
-            <artifactId>javalin</artifactId>
-            <version>6.4.0</version>
-        </dependency>
-        <dependency>
             <groupId>com.google.code.gson</groupId>
             <artifactId>gson</artifactId>
             <version>2.11.0</version>
@@ -148,6 +158,25 @@
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
             <version>5.11.4</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <version>${mockito.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- 显式覆盖 Mockito 传递的 Byte Buddy 版本，保证在 JDK 21+ 运行时可以生成 mock -->
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy</artifactId>
+            <version>${bytebuddy.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy-agent</artifactId>
+            <version>${bytebuddy.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

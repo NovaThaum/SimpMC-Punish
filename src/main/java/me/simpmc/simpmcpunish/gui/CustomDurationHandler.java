@@ -1,103 +1,81 @@
 package me.simpmc.simpmcpunish.gui;
 
-import io.papermc.paper.event.player.AsyncChatEvent;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import me.simpmc.simpmcpunish.SimpMCPunish;
-import me.simpmc.simpmcpunish.gui.PunishmentGUI;
-import me.simpmc.simpmcpunish.gui.ReasonInputHandler;
 import me.simpmc.simpmcpunish.model.PunishmentType;
-import me.simpmc.simpmcpunish.util.MessageUtil;
-import me.simpmc.simpmcpunish.util.MessagesManager;
+import me.simpmc.simpmcpunish.util.Placeholder;
 import me.simpmc.simpmcpunish.util.TimeUtil;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.text.Component;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.HandlerList;
-import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerQuitEvent;
-import org.bukkit.plugin.Plugin;
 
-public class CustomDurationHandler
-implements Listener {
-    private static final PlainTextComponentSerializer PLAIN_SERIALIZER = PlainTextComponentSerializer.plainText();
-    private final SimpMCPunish plugin;
-    private final Player staff;
-    private final OfflinePlayer target;
-    private final PunishmentType type;
-    private volatile boolean completed = false;
+/**
+ * Prompts staff for a custom duration in chat and then continues with the reason
+ * prompt.
+ *
+ * <p>Input is validated with {@link TimeUtil#parseDurationMillis(String)} so
+ * strings such as {@code 1hgarbage} are rejected instead of silently parsed, and
+ * durations above {@link TimeUtil#MAX_DURATION_MILLIS} are refused.</p>
+ */
+public class CustomDurationHandler extends AbstractChatInputSession {
 
     public CustomDurationHandler(SimpMCPunish plugin, Player staff, OfflinePlayer target, PunishmentType type) {
-        this.plugin = plugin;
-        this.staff = staff;
-        this.target = target;
-        this.type = type;
+        super(plugin, staff, target, type);
     }
 
-    public void start() {
-        MessagesManager msg = this.plugin.getMessagesManager();
-        this.plugin.getServer().getPluginManager().registerEvents((Listener)this, (Plugin)this.plugin);
-        this.staff.sendMessage(MessageUtil.toComponent(""));
-        this.staff.sendMessage(MessageUtil.toComponent(msg.getMessage("input.custom-duration.header")));
-        this.staff.sendMessage(MessageUtil.toComponent(msg.getMessage("input.custom-duration.title")));
-        this.staff.sendMessage(MessageUtil.toComponent(""));
-        this.staff.sendMessage(MessageUtil.toComponent(msg.getMessage("input.custom-duration.format-header")));
-        List<String> formats = msg.getMessageList("input.custom-duration.formats");
-        for (String format : formats) {
-            this.staff.sendMessage(MessageUtil.toComponent(format));
+    @Override
+    protected void sendPrompt() {
+        this.staff.sendMessage(this.msg().message("input.custom-duration.header"));
+        this.staff.sendMessage(this.msg().message("input.custom-duration.title"));
+        this.staff.sendMessage(this.msg().message("input.custom-duration.format-header"));
+        List<Component> formats = this.msg().messageList("input.custom-duration.formats");
+        for (Component format : formats) {
+            this.staff.sendMessage(format);
         }
-        this.staff.sendMessage(MessageUtil.toComponent(""));
-        this.staff.sendMessage(MessageUtil.toComponent(msg.getMessage("input.custom-duration.instruction")));
-        this.staff.sendMessage(MessageUtil.toComponent(msg.getMessage("input.custom-duration.header")));
-        this.plugin.getSchedulerManager().runAsyncLater(this::handleTimeout, 60L, TimeUnit.SECONDS);
+        this.staff.sendMessage(this.msg().message("input.custom-duration.instruction"));
+        this.staff.sendMessage(this.msg().message("input.custom-duration.header"));
     }
 
-    private void handleTimeout() {
-        if (!this.completed) {
-            this.cleanup();
-            this.plugin.getSchedulerManager().runForEntity((Entity)this.staff, () -> this.staff.sendMessage(MessageUtil.toComponent(this.plugin.getMessagesManager().getMessage("input.custom-duration.timeout"))));
-        }
+    @Override
+    protected void handleInput(String message) {
+        long durationMillis = TimeUtil.parseDurationMillis(message == null ? null : message.trim());
+        this.runForStaff(() -> {
+            if (this.isClosed() || !this.staff.isOnline()) {
+                return;
+            }
+            if (durationMillis == TimeUtil.INVALID || durationMillis > TimeUtil.MAX_DURATION_MILLIS) {
+                this.staff.sendMessage(this.msg().message("input.custom-duration.invalid"));
+                return;
+            }
+            if (!this.staff.hasPermission(this.type.getPermission())) {
+                this.finish(null);
+                this.staff.sendMessage(this.msg().message("input.reason.no-permission"));
+                return;
+            }
+            // Unregister before starting the next prompt so the new session does
+            // not cancel (and message) this one.
+            this.finish(null);
+            this.staff.sendMessage(this.msg().message("input.custom-duration.success",
+                    Placeholder.of("{duration}", this.plugin.getPunishmentManager().durationText().format(durationMillis))));
+            new ReasonInputHandler(this.plugin, this.staff, this.target, this.type, durationMillis).start();
+        });
     }
 
-    @EventHandler(priority=EventPriority.LOWEST)
-    public void onAsyncChat(AsyncChatEvent event) {
-        if (!event.getPlayer().getUniqueId().equals(this.staff.getUniqueId())) {
-            return;
-        }
-        event.setCancelled(true);
-        String message = PLAIN_SERIALIZER.serialize(event.message());
-        MessagesManager msg = this.plugin.getMessagesManager();
-        if (message.equalsIgnoreCase("cancel") || message.equals("取消")) {
-            this.cleanup();
-            this.staff.sendMessage(MessageUtil.toComponent(msg.getMessage("input.custom-duration.cancelled")));
+    @Override
+    protected void onCancelled() {
+        // Return to the punishment menu the prompt was opened from.
+        if (this.staff.isOnline()) {
             PunishmentGUI.openAsync(this.plugin, this.staff, this.target);
-            return;
-        }
-        long durationMs = TimeUtil.parseDuration(message);
-        if (durationMs <= 0L) {
-            this.staff.sendMessage(MessageUtil.toComponent(msg.getMessage("input.custom-duration.invalid")));
-            return;
-        }
-        this.completed = true;
-        this.cleanup();
-        this.staff.sendMessage(MessageUtil.toComponent(msg.getMessage("input.custom-duration.success", "{duration}", TimeUtil.formatDuration(durationMs))));
-        new ReasonInputHandler(this.plugin, this.staff, this.target, this.type, durationMs).start();
-    }
-
-    @EventHandler
-    public void onQuit(PlayerQuitEvent event) {
-        if (event.getPlayer().getUniqueId().equals(this.staff.getUniqueId())) {
-            this.cleanup();
         }
     }
 
-    private void cleanup() {
-        this.completed = true;
-        HandlerList.unregisterAll((Listener)this);
+    @Override
+    protected String cancelledMessagePath() {
+        return "input.custom-duration.cancelled";
+    }
+
+    @Override
+    protected String timeoutMessagePath() {
+        return "input.custom-duration.timeout";
     }
 }
-
-

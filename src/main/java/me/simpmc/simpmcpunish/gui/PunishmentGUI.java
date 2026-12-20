@@ -1,147 +1,157 @@
 package me.simpmc.simpmcpunish.gui;
 
-import java.util.List;
-import java.util.function.Consumer;
-import me.simpmc.simpmcpunish.SimpMCPunish;
-import me.simpmc.simpmcpunish.gui.DurationGUI;
-import me.simpmc.simpmcpunish.gui.HistoryGUI;
-import me.simpmc.simpmcpunish.gui.ReasonInputHandler;
 import fr.mrmicky.fastinv.FastInv;
-import fr.mrmicky.fastinv.ItemBuilder;
-import me.simpmc.simpmcpunish.model.Punishment;
+import java.util.List;
+import me.simpmc.simpmcpunish.SimpMCPunish;
 import me.simpmc.simpmcpunish.model.PunishmentType;
-import me.simpmc.simpmcpunish.util.MessageUtil;
 import me.simpmc.simpmcpunish.util.MessagesManager;
+import me.simpmc.simpmcpunish.util.Placeholder;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.ItemStack;
 
-public class PunishmentGUI
-extends FastInv {
-    private static ItemStack GLASS_PANE;
-    private static ItemStack BAN_ITEM;
-    private static ItemStack TEMP_BAN_ITEM;
-    private static ItemStack KICK_ITEM;
-    private static ItemStack MUTE_ITEM;
-    private static ItemStack TEMP_MUTE_ITEM;
-    private static ItemStack HISTORY_ITEM;
-    private static ItemStack CLOSE_ITEM;
-    private static final Consumer<InventoryClickEvent> CLOSE_HANDLER;
+/**
+ * Main punishment menu. Every entry is permission gated and the history entry is
+ * only shown to staff that may actually open the history menu.
+ */
+public class PunishmentGUI extends FastInv {
+    private static final String HISTORY_PERMISSION = "simpmc-punish.history";
+
+    private static volatile ItemStack glassPane;
+    private static volatile ItemStack banItem;
+    private static volatile ItemStack tempBanItem;
+    private static volatile ItemStack kickItem;
+    private static volatile ItemStack muteItem;
+    private static volatile ItemStack tempMuteItem;
+    private static volatile ItemStack historyItem;
+    private static volatile ItemStack closeItem;
+
     private final SimpMCPunish plugin;
     private final Player staff;
     private final OfflinePlayer target;
 
     public static void initializeIcons() {
-        MessagesManager msg = SimpMCPunish.getInstance().getMessagesManager();
-        GLASS_PANE = new ItemBuilder(Material.GRAY_STAINED_GLASS_PANE).name(" ").build();
-        List<String> banLore = msg.getMessageList("gui.punish.items.ban.lore");
-        BAN_ITEM = new ItemBuilder(Material.BARRIER).name(MessageUtil.colorize(msg.getMessage("gui.punish.items.ban.name"))).lore((String[])banLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        List<String> tempbanLore = msg.getMessageList("gui.punish.items.tempban.lore");
-        TEMP_BAN_ITEM = new ItemBuilder(Material.CLOCK).name(MessageUtil.colorize(msg.getMessage("gui.punish.items.tempban.name"))).lore((String[])tempbanLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        List<String> kickLore = msg.getMessageList("gui.punish.items.kick.lore");
-        KICK_ITEM = new ItemBuilder(Material.LEATHER_BOOTS).name(MessageUtil.colorize(msg.getMessage("gui.punish.items.kick.name"))).lore((String[])kickLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        List<String> muteLore = msg.getMessageList("gui.punish.items.mute.lore");
-        MUTE_ITEM = new ItemBuilder(Material.PAPER).name(MessageUtil.colorize(msg.getMessage("gui.punish.items.mute.name"))).lore((String[])muteLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        List<String> tempmuteLore = msg.getMessageList("gui.punish.items.tempmute.lore");
-        TEMP_MUTE_ITEM = new ItemBuilder(Material.WRITABLE_BOOK).name(MessageUtil.colorize(msg.getMessage("gui.punish.items.tempmute.name"))).lore((String[])tempmuteLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        List<String> historyLore = msg.getMessageList("gui.punish.items.history.lore");
-        HISTORY_ITEM = new ItemBuilder(Material.BOOK).name(MessageUtil.colorize(msg.getMessage("gui.punish.items.history.name"))).lore((String[])historyLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        List<String> closeLore = msg.getMessageList("gui.punish.items.close.lore");
-        CLOSE_ITEM = new ItemBuilder(Material.RED_STAINED_GLASS_PANE).name(MessageUtil.colorize(msg.getMessage("gui.punish.items.close.name"))).lore((String[])closeLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
+        SimpMCPunish plugin = SimpMCPunish.getInstance();
+        if (plugin == null) {
+            return;
+        }
+        MessagesManager messages = plugin.getMessagesManager();
+        glassPane = GuiItems.item(GuiItems.material("gui.punish.items.glass-pane.material",
+                        Material.GRAY_STAINED_GLASS_PANE),
+                Component.text(" "), List.of());
+        banItem = buildItem(messages, "gui.punish.items.ban", Material.BARRIER);
+        tempBanItem = buildItem(messages, "gui.punish.items.tempban", Material.CLOCK);
+        kickItem = buildItem(messages, "gui.punish.items.kick", Material.LEATHER_BOOTS);
+        muteItem = buildItem(messages, "gui.punish.items.mute", Material.PAPER);
+        tempMuteItem = buildItem(messages, "gui.punish.items.tempmute", Material.WRITABLE_BOOK);
+        historyItem = buildItem(messages, "gui.punish.items.history", Material.BOOK);
+        closeItem = buildItem(messages, "gui.punish.items.close", Material.RED_STAINED_GLASS_PANE);
+    }
+
+    private static ItemStack buildItem(MessagesManager messages, String basePath, Material fallback) {
+        Material material = GuiItems.material(basePath + ".material", fallback);
+        return GuiItems.item(material,
+                messages.message(basePath + ".name"),
+                messages.messageList(basePath + ".lore"));
     }
 
     public PunishmentGUI(SimpMCPunish plugin, Player staff, OfflinePlayer target) {
-        super(45, MessageUtil.colorize(plugin.getMessagesManager().getMessage("gui.punish.title", "{player}", target.getName())));
+        super(holder -> Bukkit.createInventory(holder, 45, plugin.getMessagesManager().message(
+                "gui.punish.title", Placeholder.of("{player}", GuiItems.displayName(target)))));
         this.plugin = plugin;
         this.staff = staff;
         this.target = target;
     }
 
     public void build() {
-        MessagesManager msg = this.plugin.getMessagesManager();
-        for (int i = 0; i < 9; ++i) {
-            this.setItem(i, GLASS_PANE);
-            this.setItem(36 + i, GLASS_PANE);
+        if (glassPane == null) {
+            initializeIcons();
         }
-        this.setItem(9, GLASS_PANE);
-        this.setItem(17, GLASS_PANE);
-        this.setItem(18, GLASS_PANE);
-        this.setItem(26, GLASS_PANE);
-        this.setItem(27, GLASS_PANE);
-        this.setItem(35, GLASS_PANE);
+        MessagesManager messages = this.plugin.getMessagesManager();
+        for (int i = 0; i < 9; i++) {
+            this.setItem(i, glassPane);
+            this.setItem(36 + i, glassPane);
+        }
+        this.setItem(9, glassPane);
+        this.setItem(17, glassPane);
+        this.setItem(18, glassPane);
+        this.setItem(26, glassPane);
+        this.setItem(27, glassPane);
+        this.setItem(35, glassPane);
         if (this.staff.hasPermission(PunishmentType.BAN.getPermission())) {
-            this.setItem(11, BAN_ITEM, e -> this.openReasonInput(PunishmentType.BAN, -1L));
+            this.setItem(11, banItem, event -> this.openReasonInput(PunishmentType.BAN, -1L));
         }
         if (this.staff.hasPermission(PunishmentType.TEMPBAN.getPermission())) {
-            this.setItem(12, TEMP_BAN_ITEM, e -> this.openDurationGUIAsync(PunishmentType.TEMPBAN));
+            this.setItem(12, tempBanItem, event -> this.openDurationGUI(PunishmentType.TEMPBAN));
         }
         if (this.staff.hasPermission(PunishmentType.KICK.getPermission())) {
-            this.setItem(13, KICK_ITEM, e -> this.openReasonInput(PunishmentType.KICK, -1L));
+            this.setItem(13, kickItem, event -> this.openReasonInput(PunishmentType.KICK, -1L));
         }
         if (this.staff.hasPermission(PunishmentType.MUTE.getPermission())) {
-            this.setItem(14, MUTE_ITEM, e -> this.openReasonInput(PunishmentType.MUTE, -1L));
+            this.setItem(14, muteItem, event -> this.openReasonInput(PunishmentType.MUTE, -1L));
         }
         if (this.staff.hasPermission(PunishmentType.TEMPMUTE.getPermission())) {
-            this.setItem(15, TEMP_MUTE_ITEM, e -> this.openDurationGUIAsync(PunishmentType.TEMPMUTE));
+            this.setItem(15, tempMuteItem, event -> this.openDurationGUI(PunishmentType.TEMPMUTE));
         }
-        this.setItem(31, HISTORY_ITEM, e -> {
-            this.staff.closeInventory();
-            this.staff.sendMessage(MessageUtil.toComponent(msg.getMessage("input.reason.loading-history")));
-            this.plugin.getPunishmentManager().getHistory(this.target.getUniqueId()).thenAccept(history -> {
-                HistoryGUI gui = new HistoryGUI(this.plugin, this.staff, this.target, (List<Punishment>)history);
-                gui.build();
-                this.plugin.getSchedulerManager().runForEntity((Entity)this.staff, gui::open);
+        if (this.staff.hasPermission(HISTORY_PERMISSION)) {
+            this.setItem(31, historyItem, event -> {
+                this.staff.closeInventory();
+                HistoryGUI.openAsync(this.plugin, this.staff, this.target);
             });
-        });
-        this.setItem(40, CLOSE_ITEM, CLOSE_HANDLER);
-        String onlineStatus = this.target.isOnline() ? msg.getMessage("online-yes") : msg.getMessage("online-no");
-        List<String> headLore = msg.getMessageList("gui.punish.items.player-head.lore", "{uuid}", this.target.getUniqueId().toString().substring(0, 8) + "...", "{online}", MessageUtil.colorize(onlineStatus));
-        ItemStack headItem = new ItemBuilder(Material.PLAYER_HEAD).name(MessageUtil.colorize(msg.getMessage("gui.punish.items.player-head.name", "{player}", this.target.getName()))).lore((String[])headLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        this.setItem(4, headItem);
+        }
+        this.setItem(40, closeItem, event -> this.staff.closeInventory());
+        this.setItem(4, this.buildHeadItem(messages));
     }
 
-    private void openDurationGUIAsync(PunishmentType type) {
+    private ItemStack buildHeadItem(MessagesManager messages) {
+        String online = GuiItems.plain(messages.message(this.target.isOnline() ? "online-yes" : "online-no"));
+        String uuid = this.target.getUniqueId().toString().substring(0, 8) + "...";
+        Component name = messages.message("gui.punish.items.player-head.name",
+                Placeholder.of("{player}", GuiItems.displayName(this.target)));
+        List<Component> lore = messages.messageList("gui.punish.items.player-head.lore",
+                Placeholder.of("{uuid}", uuid),
+                Placeholder.of("{online}", online));
+        Material material = GuiItems.material("gui.punish.items.player-head.material", Material.PLAYER_HEAD);
+        if (material == Material.PLAYER_HEAD) {
+            return GuiItems.head(this.target, name, lore);
+        }
+        return GuiItems.item(material, name, lore);
+    }
+
+    private void openDurationGUI(PunishmentType type) {
         if (!this.staff.hasPermission(type.getPermission())) {
             this.staff.closeInventory();
-            this.staff.sendMessage(MessageUtil.toComponent(this.plugin.getMessagesManager().getMessage("input.reason.no-permission")));
+            this.staff.sendMessage(this.plugin.getMessagesManager().message("input.reason.no-permission"));
             return;
         }
         this.staff.closeInventory();
-        this.plugin.getSchedulerManager().runAsync(() -> {
-            DurationGUI gui = new DurationGUI(this.plugin, this.staff, this.target, type);
-            gui.build();
-            this.plugin.getSchedulerManager().runForEntity((Entity)this.staff, gui::open);
-        });
+        DurationGUI.openAsync(this.plugin, this.staff, this.target, type);
     }
 
     private void openReasonInput(PunishmentType type, long durationMs) {
         if (!this.staff.hasPermission(type.getPermission())) {
             this.staff.closeInventory();
-            this.staff.sendMessage(MessageUtil.toComponent(this.plugin.getMessagesManager().getMessage("input.reason.no-permission")));
+            this.staff.sendMessage(this.plugin.getMessagesManager().message("input.reason.no-permission"));
             return;
         }
         this.staff.closeInventory();
         new ReasonInputHandler(this.plugin, this.staff, this.target, type, durationMs).start();
     }
 
+    /** Opens this menu for the staff member it was created for. */
     public void open() {
         this.open(this.staff);
     }
 
+    /** Builds and opens the menu on the staff member's own thread. */
     public static void openAsync(SimpMCPunish plugin, Player staff, OfflinePlayer target) {
-        plugin.getSchedulerManager().runAsync(() -> {
+        plugin.getSchedulerManager().runForEntity(staff, () -> {
             PunishmentGUI gui = new PunishmentGUI(plugin, staff, target);
             gui.build();
-            plugin.getSchedulerManager().runForEntity((Entity)staff, gui::open);
+            gui.open();
         });
     }
-
-    static {
-        CLOSE_HANDLER = e -> e.getWhoClicked().closeInventory();
-    }
 }
-
-

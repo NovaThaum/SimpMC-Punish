@@ -2,196 +2,89 @@ package me.simpmc.simpmcpunish.model;
 
 import java.time.Instant;
 import java.util.UUID;
-import me.simpmc.simpmcpunish.model.PunishmentType;
 
-public class Punishment {
-    private int id;
-    private UUID targetUUID;
-    private String targetName;
-    private String targetIp;
-    private UUID staffUUID;
-    private String staffName;
-    private PunishmentType type;
-    private String reason;
-    private String sourceCommand;
-    private Instant createdAt;
-    private Instant expiresAt;
-    private boolean active;
-    private UUID removedByUUID;
-    private String removedByName;
-    private Instant removedAt;
-    private String removeReason;
+/**
+ * Immutable punishment record.
+ *
+ * <p>Every field mirrors one column of the {@code punishments} table. A record
+ * makes it impossible for a cached instance to be mutated after it was handed
+ * to another thread, which previously allowed a cached punishment to be marked
+ * as "duplicate" (a request-scoped flag) by a concurrent create call.</p>
+ *
+ * <p>New rows are created through {@link #create} and receive their generated id
+ * through {@link #withId}; removal metadata is stored on the row itself, so a
+ * lifted punishment is represented by an inactive record with the removal
+ * fields filled in.</p>
+ */
+public record Punishment(
+        int id,
+        UUID targetUuid,
+        String targetName,
+        String targetIp,
+        UUID staffUuid,
+        String staffName,
+        PunishmentType type,
+        String reason,
+        String sourceCommand,
+        Instant createdAt,
+        Instant expiresAt,
+        boolean active,
+        UUID removedByUuid,
+        String removedByName,
+        Instant removedAt,
+        String removeReason) {
 
-    public Punishment() {
+    /**
+     * Stable machine-readable marker written by the expiry sweep.
+     *
+     * <p>Records that reached their duration are marked inactive but are never
+     * deleted by retention cleanup; the marker lets queries tell "expired" apart
+     * from "removed by staff".</p>
+     */
+    public static final String SYSTEM_EXPIRED_REASON = "system:expired";
+
+    /** Creates a new, still active punishment without any removal metadata. */
+    public static Punishment create(UUID targetUuid, String targetName, String targetIp, UUID staffUuid,
+                                    String staffName, PunishmentType type, String reason, String sourceCommand,
+                                    Instant createdAt, Instant expiresAt) {
+        return new Punishment(0, targetUuid, targetName, targetIp, staffUuid, staffName, type, reason, sourceCommand,
+                createdAt, expiresAt, true, null, null, null, null);
     }
 
-    public Punishment(UUID targetUUID, String targetName, UUID staffUUID, String staffName, PunishmentType type, String reason, Instant createdAt, Instant expiresAt) {
-        this.targetUUID = targetUUID;
-        this.targetName = targetName;
-        this.staffUUID = staffUUID;
-        this.staffName = staffName;
-        this.type = type;
-        this.reason = reason;
-        this.createdAt = createdAt;
-        this.expiresAt = expiresAt;
-        this.active = true;
+    /** Returns a copy with the database generated id. */
+    public Punishment withId(int id) {
+        return new Punishment(id, this.targetUuid, this.targetName, this.targetIp, this.staffUuid, this.staffName,
+                this.type, this.reason, this.sourceCommand, this.createdAt, this.expiresAt, this.active,
+                this.removedByUuid, this.removedByName, this.removedAt, this.removeReason);
     }
 
-    public Punishment(UUID targetUUID, String targetName, String targetIp, UUID staffUUID, String staffName, PunishmentType type, String reason, Instant createdAt, Instant expiresAt) {
-        this(targetUUID, targetName, staffUUID, staffName, type, reason, createdAt, expiresAt);
-        this.targetIp = targetIp;
-    }
-
-    public int getId() {
-        return this.id;
-    }
-
-    public void setId(int id) {
-        this.id = id;
-    }
-
-    public UUID getTargetUUID() {
-        return this.targetUUID;
-    }
-
-    public void setTargetUUID(UUID targetUUID) {
-        this.targetUUID = targetUUID;
-    }
-
-    public String getTargetName() {
-        return this.targetName;
-    }
-
-    public void setTargetName(String targetName) {
-        this.targetName = targetName;
-    }
-
-    public String getTargetIp() {
-        return this.targetIp;
-    }
-
-    public void setTargetIp(String targetIp) {
-        this.targetIp = targetIp;
-    }
-
-    public UUID getStaffUUID() {
-        return this.staffUUID;
-    }
-
-    public void setStaffUUID(UUID staffUUID) {
-        this.staffUUID = staffUUID;
-    }
-
-    public String getStaffName() {
-        return this.staffName;
-    }
-
-    public void setStaffName(String staffName) {
-        this.staffName = staffName;
-    }
-
-    public PunishmentType getType() {
-        return this.type;
-    }
-
-    public void setType(PunishmentType type) {
-        this.type = type;
-    }
-
-    public String getReason() {
-        return this.reason;
-    }
-
-    public void setReason(String reason) {
-        this.reason = reason;
-    }
-
-    public String getSourceCommand() {
-        return this.sourceCommand;
-    }
-
-    public void setSourceCommand(String sourceCommand) {
-        this.sourceCommand = sourceCommand;
-    }
-
-    public Instant getCreatedAt() {
-        return this.createdAt;
-    }
-
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public Instant getExpiresAt() {
-        return this.expiresAt;
-    }
-
-    public void setExpiresAt(Instant expiresAt) {
-        this.expiresAt = expiresAt;
-    }
-
-    public boolean isActive() {
-        return this.active;
-    }
-
-    public void setActive(boolean active) {
-        this.active = active;
-    }
-
-    public UUID getRemovedByUUID() {
-        return this.removedByUUID;
-    }
-
-    public void setRemovedByUUID(UUID removedByUUID) {
-        this.removedByUUID = removedByUUID;
-    }
-
-    public String getRemovedByName() {
-        return this.removedByName;
-    }
-
-    public void setRemovedByName(String removedByName) {
-        this.removedByName = removedByName;
-    }
-
-    public Instant getRemovedAt() {
-        return this.removedAt;
-    }
-
-    public void setRemovedAt(Instant removedAt) {
-        this.removedAt = removedAt;
-    }
-
-    public String getRemoveReason() {
-        return this.removeReason;
-    }
-
-    public void setRemoveReason(String removeReason) {
-        this.removeReason = removeReason;
+    /** Returns a copy with a different active flag (used by the kick row which is stored inactive). */
+    public Punishment withActive(boolean active) {
+        return new Punishment(this.id, this.targetUuid, this.targetName, this.targetIp, this.staffUuid, this.staffName,
+                this.type, this.reason, this.sourceCommand, this.createdAt, this.expiresAt, active,
+                this.removedByUuid, this.removedByName, this.removedAt, this.removeReason);
     }
 
     public boolean isPermanent() {
         return this.expiresAt == null;
     }
 
+    public boolean isExpired(Instant now) {
+        return this.expiresAt != null && now.isAfter(this.expiresAt);
+    }
+
     public boolean isExpired() {
-        if (this.isPermanent()) {
-            return false;
-        }
-        return Instant.now().isAfter(this.expiresAt);
+        return this.isExpired(Instant.now());
     }
 
-    public long getRemainingMillis() {
-        if (this.isPermanent()) {
-            return -1L;
-        }
-        long remaining = this.expiresAt.toEpochMilli() - Instant.now().toEpochMilli();
-        return Math.max(0L, remaining);
+    /** True when this record was deactivated by the expiry sweep rather than by staff. */
+    public boolean isAutoExpired() {
+        return SYSTEM_EXPIRED_REASON.equals(this.removeReason);
     }
 
+    @Override
     public String toString() {
-        return "处罚记录{编号=" + this.id + ", 目标玩家='" + this.targetName + "', 类型=" + String.valueOf((Object)this.type) + ", 原因='" + this.reason + "', 生效=" + this.active + ", 到期时间=" + String.valueOf(this.expiresAt) + "}";
+        return "处罚记录{编号=" + this.id + ", 目标玩家='" + this.targetName + "', 类型=" + this.type
+                + ", 原因='" + this.reason + "', 生效=" + this.active + ", 到期时间=" + this.expiresAt + "}";
     }
 }
-
-

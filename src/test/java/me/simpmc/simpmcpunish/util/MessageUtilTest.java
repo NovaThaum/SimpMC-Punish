@@ -1,77 +1,36 @@
 package me.simpmc.simpmcpunish.util;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.Instant;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
 
 class MessageUtilTest {
-    @Test
-    void preservesMultilineDisconnectMessages() {
-        String message = "&cBanned\n\n&7Reason: test\n&7Expires: never";
+    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
 
-        assertEquals("Banned\n\nReason: test\nExpires: never",
-                PlainTextComponentSerializer.plainText().serialize(MessageUtil.toComponent(message)));
+    @Test
+    void rendersLegacyTemplateWithoutValues() {
+        String template = "&cBanned\n\n&7Reason: test\n&7Expires: never";
+
+        assertEquals("Banned\n\nReason: test\nExpires: never", PLAIN.serialize(MessageUtil.parseTemplate(template)));
     }
 
     @Test
-    void temporaryBanUsesVanillaTranslationKeys() {
-        Component message = MessageUtil.toBanDisconnectComponent(
-                "test reason",
-                Instant.parse("2026-09-06T12:34:56Z"),
-                false);
-
-        assertEquals(
-                "multiplayer.disconnect.banned.reasonmultiplayer.disconnect.banned.expiration",
-                PlainTextComponentSerializer.plainText().serialize(message));
-        TranslatableComponent reason = assertInstanceOf(TranslatableComponent.class, message);
-        assertEquals("multiplayer.disconnect.banned.reason", reason.key());
-        assertEquals("test reason", PlainTextComponentSerializer.plainText()
-                .serialize(reason.arguments().getFirst().asComponent()));
-        TranslatableComponent expiration = assertInstanceOf(
-                TranslatableComponent.class,
-                reason.children().getFirst());
-        assertEquals("multiplayer.disconnect.banned.expiration", expiration.key());
-        String expirationArgument = PlainTextComponentSerializer.plainText()
-                .serialize(expiration.arguments().getFirst().asComponent());
-        assertTrue(expirationArgument.matches(
-                "\\d{4}-\\d{2}-\\d{2} at \\d{2}:\\d{2}:\\d{2} .+"));
+    void rendersMiniMessageTemplate() {
+        assertEquals("hello world", PLAIN.serialize(MessageUtil.parseTemplate("<red>hello <bold>world")));
     }
 
     @Test
-    void permanentBanDoesNotAppendExpirationKey() {
-        Component message = MessageUtil.toBanDisconnectComponent("test reason", null, false);
-
-        assertEquals(
-                "multiplayer.disconnect.banned.reason",
-                PlainTextComponentSerializer.plainText().serialize(message));
+    void literalTextIsNeverParsed() {
+        assertEquals("<red>hello &c", PLAIN.serialize(MessageUtil.text("<red>hello &c")));
     }
 
     @Test
-    void kickUsesVanillaBanReasonKey() {
-        Component message = MessageUtil.toKickDisconnectComponent("test reason");
-
-        assertEquals(
-                "multiplayer.disconnect.banned.reason",
-                PlainTextComponentSerializer.plainText().serialize(message));
-        TranslatableComponent reason = assertInstanceOf(TranslatableComponent.class, message);
-        assertEquals("multiplayer.disconnect.banned.reason", reason.key());
-        assertEquals("test reason", PlainTextComponentSerializer.plainText()
-                .serialize(reason.arguments().getFirst().asComponent()));
-        assertTrue(reason.children().isEmpty());
-    }
-
-    @Test
-    void kickWithoutReasonUsesDefaultReason() {
-        Component message = MessageUtil.toKickDisconnectComponent(null);
-
-        TranslatableComponent reason = assertInstanceOf(TranslatableComponent.class, message);
-        assertEquals("未填写原因", PlainTextComponentSerializer.plainText()
-                .serialize(reason.arguments().getFirst().asComponent()));
+    void hexColoursAreConverted() {
+        net.kyori.adventure.text.Component component = MessageUtil.parseTemplate("&#12ab34hello");
+        assertEquals("hello", PLAIN.serialize(component));
+        assertEquals(net.kyori.adventure.text.format.TextColor.fromHexString("#12ab34"), component.color());
+        assertTrue(MessageUtil.toLegacyString(component).endsWith("hello"));
     }
 }

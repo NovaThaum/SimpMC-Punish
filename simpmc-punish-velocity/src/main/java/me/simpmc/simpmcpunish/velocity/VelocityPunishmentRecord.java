@@ -4,6 +4,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 
+/**
+ * 管理面板展示用的处罚记录（扁平结构，直接序列化为 JSON）。
+ *
+ * @param typeName 由 {@link PunishmentKind} 统一映射的中文名称；空类型为“未知”
+ */
 public record VelocityPunishmentRecord(
         int id,
         String targetUuid,
@@ -33,7 +38,7 @@ public record VelocityPunishmentRecord(
                 result.getString("staff_uuid"),
                 result.getString("staff_name"),
                 type,
-                typeName(type),
+                PunishmentKind.displayNameOrRaw(type),
                 result.getString("reason"),
                 result.getLong("created_at"),
                 expiresAt,
@@ -47,22 +52,5 @@ public record VelocityPunishmentRecord(
     private static Long nullableLong(ResultSet result, String column) throws SQLException {
         long value = result.getLong(column);
         return result.wasNull() ? null : value;
-    }
-
-    private static String typeName(String type) {
-        return switch (type) {
-            case "BAN" -> "永久封禁";
-            case "TEMPBAN" -> "临时封禁";
-            case "BANIP" -> "IP 封禁";
-            case "TEMPBANIP" -> "临时 IP 封禁";
-            case "MUTE" -> "永久禁言";
-            case "TEMPMUTE" -> "临时禁言";
-            case "MUTEIP" -> "IP 禁言";
-            case "TEMPMUTEIP" -> "临时 IP 禁言";
-            case "WARN" -> "警告";
-            case "TEMPWARN" -> "临时警告";
-            case "KICK" -> "踢出";
-            default -> type == null ? "未知" : type;
-        };
     }
 }

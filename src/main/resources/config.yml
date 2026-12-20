@@ -3,41 +3,71 @@
 # 作者: GPT5.5, Minecraft0122, SimpMC
 
 # 绕过权限
-# 拥有该权限的玩家不会受到封禁、禁言和踢出影响。
+# 拥有该权限（或为 OP）的玩家不会收到新的封禁/禁言，登录与聊天检查也会跳过。
 bypass:
   permission: "simpmc-punish.bypass"
 
-# 数据库配置
-# Velocity 全网部署必须使用 MySQL；SQLite 仅保留给不安装 Velocity 的单服部署。
-database:
-  type: "mysql"
+# 处罚广播
+# 只有拥有该权限的在线玩家（以及控制台）会收到封禁/禁言/踢出等处罚广播，
+# 这样 /banip 等消息中的 IP 不会被普通玩家看到。
+notifications:
+  permission: "simpmc-punish.staff"
 
-  sqlite:
-    # 相对于 plugins/SimpMC-Punish 目录的 SQLite 数据库文件名。
-    file: "punishments.db"
+# 数据库配置
+# 默认使用插件目录下名为 data 的 SQLite 文件；启用 Velocity 全网同步时改为 mysql。
+# 数据库结构会在启动时自动迁移并校验；校验失败时插件会停止启用，而不是使用不可靠的数据。
+database:
+  type: "sqlite"
+
+  # 连接池大小。SQLite 也建议至少 2，避免后台任务互相等待。
+  pool-size: 5
+  # 获取连接的最长等待时间（毫秒）。应明显小于 cache.login-check-timeout-ms，
+  # 否则连接池耗尽时登录检查会先超时，而不是快速失败。
+  connection-timeout-ms: 3000
 
   mysql:
     host: "localhost"
     port: 3306
     database: "simpmc_punish"
-    username: "root"
-    password: "password"
+    # 建议使用仅具备该库读写权限的独立账号，不要使用 root。
+    username: ""
+    password: ""
     properties:
       useSSL: false
-      autoReconnect: true
-      characterEncoding: "utf8"
+      characterEncoding: "UTF-8"
+      connectionCollation: "utf8mb4_unicode_ci"
 
-  pool-size: 5
+# 行为开关
+behavior:
+  # 数据库不可用或检查超时时是否拒绝登录。true = 宁可不让人进，也不放走被封禁的人。
+  deny-login-on-database-error: true
+  # 数据库不可用或检查超时时是否拦截聊天。true = 无法确认禁言状态时拒绝发送。
+  block-chat-on-database-error: true
 
 # 缓存配置
 cache:
+  # 生效中的处罚缓存时长（分钟）。
   expiry-minutes: 10
+  # “未被封禁”的负结果缓存时长（秒）。越短则跨服封禁生效越快。
+  negative-expiry-seconds: 5
   # 跨服解除禁言的最长同步延迟；禁言缓存会按此周期重新读取数据库。
   mute-expiry-seconds: 5
-  # 聊天时缓存未命中后查询共享数据库的最长等待时间。
+  # “未被禁言”的负结果缓存时长（秒）。比禁言缓存稍长可减少聊天路径的数据库查询。
+  mute-negative-expiry-seconds: 15
+  # 聊天时缓存未命中后查询共享数据库的最长等待时间（毫秒）。
   mute-check-timeout-ms: 1000
+  # 登录时查询封禁状态的最长等待时间（毫秒）。
+  login-check-timeout-ms: 5000
   max-size: 1000
+  # 过期清理与历史归档任务的执行间隔（秒）。
   expiry-check-interval: 60
+
+# 历史记录保留策略
+history:
+  # 大于 0 时，定期删除“管理员手动解除”超过该天数的记录（每轮最多 500 条）。
+  # 到达封禁时长而自动过期的记录不受此设置影响，会永久保留在历史记录中。
+  # 0 = 永不删除任何记录。
+  retention-days: 0
 
 # 菜单界面内显示的时长预设
 # 格式: <数字><单位>，单位支持 s/m/h/d/w/M/y

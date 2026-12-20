@@ -1,47 +1,69 @@
 package me.simpmc.simpmcpunish.gui;
 
+import fr.mrmicky.fastinv.FastInv;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
 import me.simpmc.simpmcpunish.SimpMCPunish;
-import me.simpmc.simpmcpunish.gui.PunishmentGUI;
-import fr.mrmicky.fastinv.FastInv;
-import fr.mrmicky.fastinv.ItemBuilder;
+import me.simpmc.simpmcpunish.database.PunishmentRepository;
 import me.simpmc.simpmcpunish.model.Punishment;
 import me.simpmc.simpmcpunish.model.PunishmentType;
-import me.simpmc.simpmcpunish.util.MessageUtil;
 import me.simpmc.simpmcpunish.util.MessagesManager;
-import me.simpmc.simpmcpunish.util.TimeUtil;
+import me.simpmc.simpmcpunish.util.Placeholder;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-public class HistoryGUI
-extends FastInv {
-    private static ItemStack GLASS_PANE;
-    private static ItemStack PREV_PAGE;
-    private static ItemStack NEXT_PAGE;
-    private static ItemStack BACK_BUTTON;
-    private static final int[] ITEM_SLOTS;
-    private static final int ITEMS_PER_PAGE;
+/**
+ * Paginated punishment history menu.
+ *
+ * <p>The menu requires {@code simpmc-punish.history} at the command layer and when
+ * it is opened from the punishment menu; the back button additionally requires
+ * {@code simpmc-punish.punish} so a history-only role cannot open the punishment
+ * menu through the GUI. Every piece of text comes from {@code messages.yml}.</p>
+ */
+public class HistoryGUI extends FastInv {
+    private static final String HISTORY_PERMISSION = "simpmc-punish.history";
+    private static final String PUNISH_PERMISSION = "simpmc-punish.punish";
+    private static final int[] ITEM_SLOTS = {
+            10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26,
+            28, 29, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44
+    };
+    private static final int ITEMS_PER_PAGE = ITEM_SLOTS.length;
+
+    private static volatile ItemStack glassPane;
+    private static volatile ItemStack prevPageItem;
+    private static volatile ItemStack nextPageItem;
+    private static volatile ItemStack backItem;
+
     private final SimpMCPunish plugin;
     private final Player staff;
     private final OfflinePlayer target;
     private final List<Punishment> history;
     private final int page;
-    private ItemStack headItem;
-    private final List<ItemStack> punishmentItems = new ArrayList<ItemStack>();
 
     public static void initializeIcons() {
-        MessagesManager msg = SimpMCPunish.getInstance().getMessagesManager();
-        GLASS_PANE = new ItemBuilder(Material.GRAY_STAINED_GLASS_PANE).name(" ").build();
-        List<String> prevLore = msg.getMessageList("gui.history.items.prev-page.lore");
-        PREV_PAGE = new ItemBuilder(Material.ARROW).name(MessageUtil.colorize(msg.getMessage("gui.history.items.prev-page.name"))).lore((String[])prevLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        List<String> nextLore = msg.getMessageList("gui.history.items.next-page.lore");
-        NEXT_PAGE = new ItemBuilder(Material.ARROW).name(MessageUtil.colorize(msg.getMessage("gui.history.items.next-page.name"))).lore((String[])nextLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        List<String> backLore = msg.getMessageList("gui.history.items.back.lore");
-        BACK_BUTTON = new ItemBuilder(Material.BARRIER).name(MessageUtil.colorize(msg.getMessage("gui.history.items.back.name"))).lore((String[])backLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
+        SimpMCPunish plugin = SimpMCPunish.getInstance();
+        if (plugin == null) {
+            return;
+        }
+        MessagesManager messages = plugin.getMessagesManager();
+        glassPane = GuiItems.item(GuiItems.material("gui.history.items.glass-pane.material",
+                        Material.GRAY_STAINED_GLASS_PANE),
+                Component.text(" "), List.of());
+        prevPageItem = buildItem(messages, "gui.history.items.prev-page", Material.ARROW);
+        nextPageItem = buildItem(messages, "gui.history.items.next-page", Material.ARROW);
+        backItem = buildItem(messages, "gui.history.items.back", Material.BARRIER);
+    }
+
+    private static ItemStack buildItem(MessagesManager messages, String basePath, Material fallback) {
+        Material material = GuiItems.material(basePath + ".material", fallback);
+        return GuiItems.item(material,
+                messages.message(basePath + ".name"),
+                messages.messageList(basePath + ".lore"));
     }
 
     public HistoryGUI(SimpMCPunish plugin, Player staff, OfflinePlayer target, List<Punishment> history) {
@@ -49,114 +71,173 @@ extends FastInv {
     }
 
     public HistoryGUI(SimpMCPunish plugin, Player staff, OfflinePlayer target, List<Punishment> history, int page) {
-        super(54, MessageUtil.colorize(plugin.getMessagesManager().getMessage("gui.history.title", "{player}", target.getName(), "{page}", String.valueOf(page + 1))));
+        super(holder -> Bukkit.createInventory(holder, 54, plugin.getMessagesManager().message(
+                "gui.history.title",
+                Placeholder.of("{player}", GuiItems.displayName(target)),
+                Placeholder.of("{page}", page + 1))));
         this.plugin = plugin;
         this.staff = staff;
         this.target = target;
         this.history = history;
-        this.page = page;
+        this.page = Math.max(0, page);
     }
 
     public void build() {
-        MessagesManager msg = this.plugin.getMessagesManager();
-        long activeCount = this.history.stream().filter(Punishment::isActive).count();
-        List<String> headLore = msg.getMessageList("gui.history.items.player-head.lore", "{total}", String.valueOf(this.history.size()), "{active}", String.valueOf(activeCount));
-        this.headItem = new ItemBuilder(Material.PLAYER_HEAD).name(MessageUtil.colorize(msg.getMessage("gui.history.items.player-head.name", "{player}", this.target.getName()))).lore((String[])headLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
+        if (glassPane == null) {
+            initializeIcons();
+        }
+        MessagesManager messages = this.plugin.getMessagesManager();
+        long total = this.history.size();
+        long active = this.history.stream().filter(punishment -> punishment.active() && !punishment.isExpired()).count();
+        for (int i = 0; i < 9; i++) {
+            this.setItem(i, glassPane);
+            this.setItem(45 + i, glassPane);
+        }
+        this.setItem(4, this.buildHeadItem(messages, total, active));
+
         int startIndex = this.page * ITEMS_PER_PAGE;
         int endIndex = Math.min(startIndex + ITEMS_PER_PAGE, this.history.size());
-        for (int i = startIndex; i < endIndex; ++i) {
-            this.punishmentItems.add(this.createPunishmentItem(this.history.get(i)));
-        }
-        this.populateInventory();
-    }
-
-    private void populateInventory() {
-        int maxPages;
-        int i;
-        for (i = 0; i < 9; ++i) {
-            this.setItem(i, GLASS_PANE);
-            this.setItem(45 + i, GLASS_PANE);
-        }
-        this.setItem(4, this.headItem);
-        for (i = 0; i < this.punishmentItems.size() && i < ITEM_SLOTS.length; ++i) {
-            this.setItem(ITEM_SLOTS[i], this.punishmentItems.get(i));
+        for (int slot = 0; startIndex + slot < endIndex; slot++) {
+            this.setItem(ITEM_SLOTS[slot], this.buildPunishmentItem(this.history.get(startIndex + slot), messages));
         }
         if (this.page > 0) {
-            this.setItem(45, PREV_PAGE, e -> this.openPageAsync(this.page - 1));
+            this.setItem(45, prevPageItem, event -> this.openPage(this.page - 1));
         }
-        if (this.page < (maxPages = (int)Math.ceil((double)this.history.size() / (double)ITEMS_PER_PAGE)) - 1) {
-            this.setItem(53, NEXT_PAGE, e -> this.openPageAsync(this.page + 1));
+        int totalPages = this.totalPages();
+        if (this.page < totalPages - 1) {
+            this.setItem(53, nextPageItem, event -> this.openPage(this.page + 1));
         }
-        this.setItem(49, BACK_BUTTON, e -> PunishmentGUI.openAsync(this.plugin, this.staff, this.target));
+        if (this.staff.hasPermission(PUNISH_PERMISSION)) {
+            this.setItem(49, backItem, event -> PunishmentGUI.openAsync(this.plugin, this.staff, this.target));
+        }
     }
 
-    private void openPageAsync(int newPage) {
+    private ItemStack buildHeadItem(MessagesManager messages, long total, long active) {
+        Component name = messages.message("gui.history.items.player-head.name",
+                Placeholder.of("{player}", GuiItems.displayName(this.target)));
+        List<Component> lore = messages.messageList("gui.history.items.player-head.lore",
+                Placeholder.of("{total}", total),
+                Placeholder.of("{limit}", PunishmentRepository.HISTORY_LIMIT),
+                Placeholder.of("{active}", active),
+                Placeholder.of("{page}", this.page + 1),
+                Placeholder.of("{pages}", this.totalPages()));
+        Material material = GuiItems.material("gui.history.items.player-head.material", Material.PLAYER_HEAD);
+        if (material == Material.PLAYER_HEAD) {
+            return GuiItems.head(this.target, name, lore);
+        }
+        return GuiItems.item(material, name, lore);
+    }
+
+    private ItemStack buildPunishmentItem(Punishment punishment, MessagesManager messages) {
+        List<Component> lore = new ArrayList<>(messages.messageList("gui.history.item.lore",
+                Placeholder.of("{id}", punishment.id()),
+                Placeholder.of("{type}", messages.typeName(punishment.type())),
+                Placeholder.of("{reason}", this.reason(punishment.reason())),
+                Placeholder.of("{staff}", this.staffName(punishment.staffName())),
+                Placeholder.of("{created}", this.plugin.getPunishmentManager().durationText().date(punishment.createdAt())),
+                Placeholder.of("{duration}", this.plugin.getPunishmentManager().durationText().remaining(punishment.expiresAt())),
+                Placeholder.of("{status}", this.status(punishment))));
+        if (!punishment.active()) {
+            lore.addAll(messages.messageList("gui.history.item.removed",
+                    Placeholder.of("{staff}", punishment.isAutoExpired()
+                            ? messages.raw("common.system-expired", "系统自动过期")
+                            : this.staffName(punishment.removedByName())),
+                    Placeholder.of("{reason}", punishment.isAutoExpired()
+                            ? messages.raw("common.system-expired", "系统自动过期")
+                            : this.reason(punishment.removeReason())),
+                    Placeholder.of("{created}", this.plugin.getPunishmentManager().durationText().date(punishment.removedAt()))));
+        }
+        Component name = messages.message("gui.history.item.name",
+                Placeholder.of("{id}", punishment.id()),
+                Placeholder.of("{type}", messages.typeName(punishment.type())));
+        return GuiItems.item(materialForType(punishment.type()), name, lore);
+    }
+
+    private String status(Punishment punishment) {
+        MessagesManager messages = this.plugin.getMessagesManager();
+        if (punishment.isAutoExpired()) {
+            // The row stays in the table after expiry; show it as expired rather
+            // than as a staff removal.
+            return messages.raw("gui.history.status.expired", "已过期");
+        }
+        if (!punishment.active()) {
+            return messages.raw("gui.history.status.removed", "已移除");
+        }
+        if (punishment.isExpired()) {
+            return messages.raw("gui.history.status.expired", "已过期");
+        }
+        return messages.raw("gui.history.status.active", "生效中");
+    }
+
+    private String reason(String reason) {
+        return reason == null || reason.isBlank()
+                ? this.plugin.getMessagesManager().raw("punishments.no-reason", "未填写原因")
+                : reason;
+    }
+
+    private String staffName(String staffName) {
+        return staffName == null || staffName.isBlank()
+                ? this.plugin.getMessagesManager().raw("common.console", "控制台")
+                : staffName;
+    }
+
+    private int totalPages() {
+        return Math.max(1, (this.history.size() - 1) / ITEMS_PER_PAGE + 1);
+    }
+
+    private void openPage(int newPage) {
         this.staff.closeInventory();
-        this.plugin.getSchedulerManager().runAsync(() -> {
-            HistoryGUI gui = new HistoryGUI(this.plugin, this.staff, this.target, this.history, newPage);
-            gui.build();
-            this.plugin.getSchedulerManager().runForEntity((Entity)this.staff, gui::open);
-        });
+        HistoryGUI gui = new HistoryGUI(this.plugin, this.staff, this.target, this.history, newPage);
+        gui.build();
+        gui.open();
     }
 
-    private ItemStack createPunishmentItem(Punishment punishment) {
-        String statusColor;
-        MessagesManager msg = this.plugin.getMessagesManager();
-        Material material = HistoryGUI.getMaterialForType(punishment.getType());
-        String string = statusColor = punishment.isActive() ? "&a" : "&c";
-        String status = punishment.isActive() ? (punishment.isExpired() ? "已过期" : "生效中") : "已移除";
-        String durationText = punishment.getType().isTemporary() ? TimeUtil.formatRemaining(punishment.getExpiresAt()) : msg.getMessage("duration-permanent");
-        ArrayList<String> lore = new ArrayList<String>(12);
-        lore.add("");
-        lore.add(MessageUtil.colorize("&7类型: " + punishment.getType().getColor() + punishment.getType().getDisplayName()));
-        lore.add(MessageUtil.colorize("&7原因: &f" + (punishment.getReason() != null ? punishment.getReason() : "无")));
-        lore.add(MessageUtil.colorize("&7执行者: &f" + punishment.getStaffName()));
-        lore.add(MessageUtil.colorize("&7时间: &f" + TimeUtil.formatDate(punishment.getCreatedAt())));
-        lore.add("");
-        lore.add(MessageUtil.colorize("&7时长: &f" + durationText));
-        lore.add(MessageUtil.colorize("&7状态: " + statusColor + status));
-        if (!punishment.isActive() && punishment.getRemovedByName() != null) {
-            lore.add("");
-            lore.add(MessageUtil.colorize("&7移除者: &f" + punishment.getRemovedByName()));
-            lore.add(MessageUtil.colorize("&7移除时间: &f" + TimeUtil.formatDate(punishment.getRemovedAt())));
-        }
-        return new ItemBuilder(material).name(MessageUtil.colorize(punishment.getType().getColor() + "&l" + punishment.getType().getDisplayName() + " &7#" + punishment.getId())).lore(lore.toArray(new String[0])).build();
-    }
-
-    private static Material getMaterialForType(PunishmentType type) {
-        return switch (type) {
-            default -> throw new MatchException(null, null);
-            case PunishmentType.BAN -> Material.RED_WOOL;
-            case PunishmentType.TEMPBAN -> Material.ORANGE_WOOL;
-            case PunishmentType.BANIP -> Material.RED_CONCRETE;
-            case PunishmentType.TEMPBANIP -> Material.ORANGE_CONCRETE;
-            case PunishmentType.MUTE -> Material.YELLOW_WOOL;
-            case PunishmentType.TEMPMUTE -> Material.LIME_WOOL;
-            case PunishmentType.MUTEIP -> Material.YELLOW_CONCRETE;
-            case PunishmentType.TEMPMUTEIP -> Material.LIME_CONCRETE;
-            case PunishmentType.WARN -> Material.YELLOW_WOOL;
-            case PunishmentType.TEMPWARN -> Material.ORANGE_WOOL;
-            case PunishmentType.KICK -> Material.LIGHT_BLUE_WOOL;
-        };
-    }
-
+    /** Opens this menu for the staff member it was created for. */
     public void open() {
         this.open(this.staff);
     }
 
+    /**
+     * Loads the history asynchronously and opens the menu on the staff member's
+     * own thread. Permission is checked before the database is touched.
+     */
     public static void openAsync(SimpMCPunish plugin, Player staff, OfflinePlayer target) {
-        staff.sendMessage(MessageUtil.toComponent(plugin.getMessagesManager().getMessage("input.reason.loading-history")));
-        plugin.getPunishmentManager().getHistory(target.getUniqueId()).thenAccept(history -> {
-            HistoryGUI gui = new HistoryGUI(plugin, staff, target, (List<Punishment>)history);
-            gui.build();
-            plugin.getSchedulerManager().runForEntity((Entity)staff, gui::open);
+        MessagesManager messages = plugin.getMessagesManager();
+        if (!staff.hasPermission(HISTORY_PERMISSION)) {
+            plugin.getSchedulerManager().runForEntity(staff, () -> staff.sendMessage(messages.message("errors.no-permission")));
+            return;
+        }
+        plugin.getSchedulerManager().runForEntity(staff,
+                () -> staff.sendMessage(messages.message("input.reason.loading-history")));
+        plugin.getPunishmentManager().getHistory(target.getUniqueId()).whenComplete((history, error) -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.WARNING, "读取处罚历史失败: " + GuiItems.displayName(target), error);
+                plugin.getSchedulerManager().runForEntity(staff,
+                        () -> staff.sendMessage(messages.message("errors.history-failed")));
+                return;
+            }
+            List<Punishment> snapshot = history == null ? List.of() : List.copyOf(history);
+            plugin.getSchedulerManager().runForEntity(staff, () -> {
+                HistoryGUI gui = new HistoryGUI(plugin, staff, target, snapshot);
+                gui.build();
+                gui.open();
+            });
         });
     }
 
-    static {
-        ITEM_SLOTS = new int[]{10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31, 32, 33, 34, 35, 37, 38, 39, 40, 41, 42, 43, 44};
-        ITEMS_PER_PAGE = ITEM_SLOTS.length;
+    private static Material materialForType(PunishmentType type) {
+        return switch (type) {
+            case BAN -> Material.RED_WOOL;
+            case TEMPBAN -> Material.ORANGE_WOOL;
+            case BANIP -> Material.RED_CONCRETE;
+            case TEMPBANIP -> Material.ORANGE_CONCRETE;
+            case MUTE -> Material.YELLOW_WOOL;
+            case TEMPMUTE -> Material.LIME_WOOL;
+            case MUTEIP -> Material.YELLOW_CONCRETE;
+            case TEMPMUTEIP -> Material.LIME_CONCRETE;
+            case WARN -> Material.YELLOW_WOOL;
+            case TEMPWARN -> Material.ORANGE_WOOL;
+            case KICK -> Material.LIGHT_BLUE_WOOL;
+        };
     }
 }
-
-

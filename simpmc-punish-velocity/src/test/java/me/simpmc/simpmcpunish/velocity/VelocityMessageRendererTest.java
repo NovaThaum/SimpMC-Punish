@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.time.Instant;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.junit.jupiter.api.Test;
 
@@ -13,7 +14,7 @@ class VelocityMessageRendererTest {
         VelocityMessageRenderer renderer = new VelocityMessageRenderer(
                 new VelocityMessages("kick", "error"), 13);
 
-        assertEquals("line one | l…", renderer.auditReason("line one\nline two"));
+        assertEquals("line one | l…", renderer.auditReason(Component.text("line one\nline two")));
     }
 
     @Test

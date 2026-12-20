@@ -25,7 +25,7 @@ jobs:
 
       - name: 检查版本递增
         if: github.event_name == 'pull_request'
-        run: python .github/scripts/check_versions.py "${{ github.event.pull_request.base.sha }}"
+        run: python3 .github/scripts/check_versions.py "${{ github.event.pull_request.base.sha }}"
 
       - name: 设置 JDK 21
         uses: actions/setup-java@v4
@@ -35,10 +35,10 @@ jobs:
           cache: maven
 
       - name: 构建插件 JAR
-        run: mvn -B clean package
+        run: mvn -B -ntp clean package
 
       - name: 构建 Velocity JAR
-        run: mvn -B -f simpmc-punish-velocity/pom.xml clean package
+        run: mvn -B -ntp -f simpmc-punish-velocity/pom.xml clean package
 
       - name: 定位构建产物
         id: artifacts

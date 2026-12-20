@@ -1,30 +1,32 @@
 package me.simpmc.simpmcpunish.util;
 
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 
+/**
+ * Text helpers shared by the whole plugin.
+ *
+ * <p>Message templates from {@code messages.yml} may use either MiniMessage tags
+ * or legacy {@code &}/{@code 0} colour codes. Player supplied values must never
+ * be parsed: use {@link #parseTemplate(String)} to render the template first and
+ * substitute values as literal {@link Component}s (see {@link MessagesManager}).</p>
+ */
 public final class MessageUtil {
     private static final MiniMessage MINI_MESSAGE = MiniMessage.miniMessage();
-    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacySection();
-    private static final LegacyComponentSerializer AMPERSAND = LegacyComponentSerializer.legacyAmpersand();
-    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
+    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.builder()
+            .character('\u00a7')
+            .hexColors()
+            .build();
     private static final Pattern HEX_PATTERN = Pattern.compile("&#([A-Fa-f0-9]{6})");
-    private static final Pattern SECTION_PATTERN = Pattern.compile("\u00a7[0-9a-fk-orA-FK-OR]");
-    private static final Pattern MINI_MESSAGE_PATTERN = Pattern.compile("<[a-zA-Z_#]+[^>]*>");
-    private static final DateTimeFormatter VANILLA_BAN_DATE = DateTimeFormatter
-            .ofPattern("yyyy-MM-dd 'at' HH:mm:ss z")
-            .withZone(ZoneId.systemDefault());
+    private static final Pattern MINI_MESSAGE_PATTERN = Pattern.compile("<[a-zA-Z_#/][^<>]*>");
 
     private MessageUtil() {
     }
 
+    /** Converts {@code &}/{@code &#rrggbb} colour codes into legacy {@code 0} codes. */
     public static String colorize(String message) {
         if (message == null || message.isEmpty()) {
             return message;
@@ -40,14 +42,50 @@ public final class MessageUtil {
             matcher.appendReplacement(buffer, replacement.toString());
         }
         matcher.appendTail(buffer);
-        return MessageUtil.translateAmpersandCodes(buffer.toString());
+        return translateAmpersandCodes(buffer.toString());
+    }
+
+    /**
+     * Renders a trusted template (from {@code messages.yml}) into a component.
+     * Never pass player supplied text here; substitute it afterwards instead.
+     */
+    public static Component parseTemplate(String template) {
+        if (template == null || template.isEmpty()) {
+            return Component.empty();
+        }
+        boolean hasMiniMessage = MINI_MESSAGE_PATTERN.matcher(template).find();
+        boolean hasLegacy = template.indexOf('&') >= 0 || template.indexOf('\u00a7') >= 0;
+        if (hasMiniMessage) {
+            try {
+                String mini = hasLegacy ? convertLegacyToMiniMessage(template) : template;
+                return MINI_MESSAGE.deserialize(mini);
+            } catch (RuntimeException ignored) {
+                // Fall back to the legacy/plain rendering below.
+            }
+        }
+        if (hasLegacy) {
+            return LEGACY.deserialize(colorize(template));
+        }
+        return Component.text(template);
+    }
+
+    /** Wraps literal text in a component without parsing any markup. */
+    public static Component text(String value) {
+        return Component.text(value == null ? "" : value);
+    }
+
+    /** Serialises a component back to a legacy {@code 0} string (item lore, config output). */
+    public static String toLegacyString(Component component) {
+        return component == null ? "" : LEGACY.serialize(component);
     }
 
     private static String translateAmpersandCodes(String message) {
         char[] chars = message.toCharArray();
         for (int i = 0; i < chars.length - 1; ++i) {
-            if (chars[i] != '&' || !MessageUtil.isColorCode(chars[i + 1])) continue;
-            chars[i] = 167;
+            if (chars[i] != '&' || !isColorCode(chars[i + 1])) {
+                continue;
+            }
+            chars[i] = '\u00a7';
             chars[i + 1] = Character.toLowerCase(chars[i + 1]);
         }
         return new String(chars);
@@ -57,120 +95,48 @@ public final class MessageUtil {
         return "0123456789AaBbCcDdEeFfKkLlMmNnOoRr".indexOf(c) > -1;
     }
 
-    public static Component toComponent(String message) {
-        boolean hasLegacy;
-        if (message == null || message.isEmpty()) {
-            return Component.empty();
-        }
-        boolean hasMiniMessage = MINI_MESSAGE_PATTERN.matcher(message).find();
-        boolean bl = hasLegacy = message.contains("&") || message.contains("\u00a7");
-        if (hasMiniMessage && !hasLegacy) {
-            try {
-                return MINI_MESSAGE.deserialize(message);
-            }
-            catch (Exception e) {
-                return Component.text(message);
-            }
-        }
-        if (hasLegacy && !hasMiniMessage) {
-            return LEGACY.deserialize(MessageUtil.colorize(message));
-        }
-        if (hasMiniMessage && hasLegacy) {
-            try {
-                String legacyToMini = MessageUtil.convertLegacyToMiniMessage(message);
-                return MINI_MESSAGE.deserialize(legacyToMini);
-            }
-            catch (Exception e) {
-                return LEGACY.deserialize(MessageUtil.colorize(message));
-            }
-        }
-        return Component.text(message);
-    }
-
-    public static Component toBanDisconnectComponent(String reason, Instant expiresAt, boolean ipBan) {
-        String keyPrefix = ipBan
-                ? "multiplayer.disconnect.banned_ip"
-                : "multiplayer.disconnect.banned";
-        Component result = Component.translatable(
-                keyPrefix + ".reason",
-                Component.text(reason != null ? reason : "未填写原因"));
-        if (expiresAt != null) {
-            result = result.append(Component.translatable(
-                    keyPrefix + ".expiration",
-                    Component.text(VANILLA_BAN_DATE.format(expiresAt))));
-        }
-        return result;
-    }
-
-    public static Component toKickDisconnectComponent(String reason) {
-        return Component.translatable(
-                "multiplayer.disconnect.banned.reason",
-                Component.text(reason != null ? reason : "未填写原因"));
-    }
-
     private static String convertLegacyToMiniMessage(String message) {
-        message = message.replace("&0", "<black>").replace("\u00a70", "<black>");
-        message = message.replace("&1", "<dark_blue>").replace("\u00a71", "<dark_blue>");
-        message = message.replace("&2", "<dark_green>").replace("\u00a72", "<dark_green>");
-        message = message.replace("&3", "<dark_aqua>").replace("\u00a73", "<dark_aqua>");
-        message = message.replace("&4", "<dark_red>").replace("\u00a74", "<dark_red>");
-        message = message.replace("&5", "<dark_purple>").replace("\u00a75", "<dark_purple>");
-        message = message.replace("&6", "<gold>").replace("\u00a76", "<gold>");
-        message = message.replace("&7", "<gray>").replace("\u00a77", "<gray>");
-        message = message.replace("&8", "<dark_gray>").replace("\u00a78", "<dark_gray>");
-        message = message.replace("&9", "<blue>").replace("\u00a79", "<blue>");
-        message = message.replace("&a", "<green>").replace("\u00a7a", "<green>");
-        message = message.replace("&A", "<green>").replace("\u00a7A", "<green>");
-        message = message.replace("&b", "<aqua>").replace("\u00a7b", "<aqua>");
-        message = message.replace("&B", "<aqua>").replace("\u00a7B", "<aqua>");
-        message = message.replace("&c", "<red>").replace("\u00a7c", "<red>");
-        message = message.replace("&C", "<red>").replace("\u00a7C", "<red>");
-        message = message.replace("&d", "<light_purple>").replace("\u00a7d", "<light_purple>");
-        message = message.replace("&D", "<light_purple>").replace("\u00a7D", "<light_purple>");
-        message = message.replace("&e", "<yellow>").replace("\u00a7e", "<yellow>");
-        message = message.replace("&E", "<yellow>").replace("\u00a7E", "<yellow>");
-        message = message.replace("&f", "<white>").replace("\u00a7f", "<white>");
-        message = message.replace("&F", "<white>").replace("\u00a7F", "<white>");
-        message = message.replace("&k", "<obfuscated>").replace("\u00a7k", "<obfuscated>");
-        message = message.replace("&K", "<obfuscated>").replace("\u00a7K", "<obfuscated>");
-        message = message.replace("&l", "<bold>").replace("\u00a7l", "<bold>");
-        message = message.replace("&L", "<bold>").replace("\u00a7L", "<bold>");
-        message = message.replace("&m", "<strikethrough>").replace("\u00a7m", "<strikethrough>");
-        message = message.replace("&M", "<strikethrough>").replace("\u00a7M", "<strikethrough>");
-        message = message.replace("&n", "<underlined>").replace("\u00a7n", "<underlined>");
-        message = message.replace("&N", "<underlined>").replace("\u00a7N", "<underlined>");
-        message = message.replace("&o", "<italic>").replace("\u00a7o", "<italic>");
-        message = message.replace("&O", "<italic>").replace("\u00a7O", "<italic>");
-        message = message.replace("&r", "<reset>").replace("\u00a7r", "<reset>");
-        message = message.replace("&R", "<reset>").replace("\u00a7R", "<reset>");
-        Matcher hexMatcher = HEX_PATTERN.matcher(message);
+        String result = message;
+        result = result.replace("&0", "<black>").replace("\u00a70", "<black>");
+        result = result.replace("&1", "<dark_blue>").replace("\u00a71", "<dark_blue>");
+        result = result.replace("&2", "<dark_green>").replace("\u00a72", "<dark_green>");
+        result = result.replace("&3", "<dark_aqua>").replace("\u00a73", "<dark_aqua>");
+        result = result.replace("&4", "<dark_red>").replace("\u00a74", "<dark_red>");
+        result = result.replace("&5", "<dark_purple>").replace("\u00a75", "<dark_purple>");
+        result = result.replace("&6", "<gold>").replace("\u00a76", "<gold>");
+        result = result.replace("&7", "<gray>").replace("\u00a77", "<gray>");
+        result = result.replace("&8", "<dark_gray>").replace("\u00a78", "<dark_gray>");
+        result = result.replace("&9", "<blue>").replace("\u00a79", "<blue>");
+        result = result.replace("&a", "<green>").replace("\u00a7a", "<green>");
+        result = result.replace("&A", "<green>").replace("\u00a7A", "<green>");
+        result = result.replace("&b", "<aqua>").replace("\u00a7b", "<aqua>");
+        result = result.replace("&B", "<aqua>").replace("\u00a7B", "<aqua>");
+        result = result.replace("&c", "<red>").replace("\u00a7c", "<red>");
+        result = result.replace("&C", "<red>").replace("\u00a7C", "<red>");
+        result = result.replace("&d", "<light_purple>").replace("\u00a7d", "<light_purple>");
+        result = result.replace("&D", "<light_purple>").replace("\u00a7D", "<light_purple>");
+        result = result.replace("&e", "<yellow>").replace("\u00a7e", "<yellow>");
+        result = result.replace("&E", "<yellow>").replace("\u00a7E", "<yellow>");
+        result = result.replace("&f", "<white>").replace("\u00a7f", "<white>");
+        result = result.replace("&F", "<white>").replace("\u00a7F", "<white>");
+        result = result.replace("&k", "<obfuscated>").replace("\u00a7k", "<obfuscated>");
+        result = result.replace("&K", "<obfuscated>").replace("\u00a7K", "<obfuscated>");
+        result = result.replace("&l", "<bold>").replace("\u00a7l", "<bold>");
+        result = result.replace("&L", "<bold>").replace("\u00a7L", "<bold>");
+        result = result.replace("&m", "<strikethrough>").replace("\u00a7m", "<strikethrough>");
+        result = result.replace("&M", "<strikethrough>").replace("\u00a7M", "<strikethrough>");
+        result = result.replace("&n", "<underlined>").replace("\u00a7n", "<underlined>");
+        result = result.replace("&N", "<underlined>").replace("\u00a7N", "<underlined>");
+        result = result.replace("&o", "<italic>").replace("\u00a7o", "<italic>");
+        result = result.replace("&O", "<italic>").replace("\u00a7O", "<italic>");
+        result = result.replace("&r", "<reset>").replace("\u00a7r", "<reset>");
+        result = result.replace("&R", "<reset>").replace("\u00a7R", "<reset>");
+        Matcher hexMatcher = HEX_PATTERN.matcher(result);
         StringBuilder buffer = new StringBuilder();
         while (hexMatcher.find()) {
-            String hex = hexMatcher.group(1);
-            hexMatcher.appendReplacement(buffer, "<#" + hex + ">");
+            hexMatcher.appendReplacement(buffer, "<#" + hexMatcher.group(1) + ">");
         }
         hexMatcher.appendTail(buffer);
         return buffer.toString();
     }
-
-    public static String stripColor(String message) {
-        if (message == null) {
-            return null;
-        }
-        return PLAIN.serialize(MessageUtil.toComponent(message));
-    }
-
-    public static String replacePlaceholders(String message, String ... replacements) {
-        if (message == null || replacements.length == 0) {
-            return message;
-        }
-        String result = message;
-        for (int i = 0; i < replacements.length - 1; i += 2) {
-            result = result.replace(replacements[i], replacements[i + 1]);
-        }
-        return result;
-    }
-
 }
-
-

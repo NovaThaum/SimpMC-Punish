@@ -2,6 +2,91 @@
 
 本项目的版本更新遵循 [SimpMC-Punish 变更与版本规范](CONTRIBUTING.md)。
 
+## [3.4.0] - 2026-12-20
+
+### 安全
+
+- Velocity 管理面板新增 `web.auth-token` 鉴权（常量时间比较）；绑定非回环地址但未配置令牌时拒绝启动面板，处罚执行不受影响。
+- 管理面板新增安全响应头、按 IP 令牌桶限流、查询长度限制与 LIKE 转义；静态文件改为白名单式读取，杜绝路径穿越。
+- 修复处罚原因可注入 MiniMessage/颜色码的问题：模板先解析，玩家与服务端提供的占位符一律按纯文本插入。
+- 处罚广播只发送给拥有 `notifications.permission`（默认 `simpmc-punish.staff`）的玩家，不再向普通玩家泄露被处罚玩家的 IP。
+- GUI 历史页补齐 `simpmc-punish.history` 权限校验；`bypass` 权限在 GUI、时长菜单与自定义处罚命令路径同样生效。
+- Velocity 连接池默认启用 TLS，并移除 `root`/`password` 默认凭据；用户名或密码为空时拒绝连接并给出明确提示。
+
+### 修复
+
+- 修复 Velocity 端永久封禁到期时间读取错误（`wasNull` 取错列）导致封禁页显示 1970 年到期的问题。
+- 修复 Velocity 端只按代理 UUID 匹配封禁、导致 Geyser/Floodgate 或离线模式玩家绕过封禁的问题：UUID/IP 未命中时按玩家名（不区分大小写）回退匹配。
+- 修复 `/unmute` 不会解除 `/muteip`、`/tempmuteip` 写入的配对 IP 禁言、导致“已解除但仍在禁言”的问题；解封/解禁操作现在与同一玩家的处罚创建按顺序串行执行。
+- 修复踢出记录永远不会被历史归档清理、且在 `/punishinfo` 中显示为“已移除”的问题；踢出记录现在带有执行者与移除时间。
+- 修复过期清理失败时历史归档被永久跳过，以及每轮清理都会清空整个缓存的问题。
+- 修复并发下玩家处罚队列可能卡死（导致该玩家后续处罚永久挂起）的问题。
+- 修复重新打开处罚输入框时旧会话可能吞掉同一条聊天消息的问题；会话现在按玩家唯一并校验归属。
+- 修复数据库故障时日志刷屏：登录/聊天/DAO 错误改为 30 秒窗口内的聚合日志。
+- 修复登录检查在权限插件授予 `bypass` 时仍会拦截的问题；加入按玩家的 bypass 结果缓存并在登入/退出时刷新。
+- 修复 IP 归一化不一致导致 `/unbanip` 可能匹配不到刚列出的记录的问题。
+- 修复重复处罚返回已生效记录时仍提示“已处罚成功”的误导：现在会提示对方当前处于生效状态及真实到期时间，不再重复广播。
+- 自动补全失败（踢出时玩家已离线）现在抛出专用异常，不再把任意数据库错误误判为“玩家不在线”。
+- 修复 `messages.yml` 重载失败时可能留下空配置、导致后续消息 NPE 的问题。
+- 数据库不可用或查询超时时不再静默放行：新增 `behavior.deny-login-on-database-error` 与 `behavior.block-chat-on-database-error`，默认拒绝。
+- `/unbanip`、`/unmuteip` 不再连带解除普通封禁/禁言；`/unban` 会同时解除 `/banip` 写入的配对 IP 封禁。
+- 缓存“未命中”结果的时长从 10 分钟缩短到 5 秒，并加入写版本号，避免并发读回填旧值导致误封或误放。
+- 关服与重载时正确取消定时任务、等待数据库任务结束，再关闭连接池，避免最后一条处罚丢失。
+- 所有 JDBC 改到独立的有界线程池；Bukkit API 调用统一回到实体/主线程，满足 `folia-supported` 声明。
+- 时长解析不再抛异常、不再接受 `1hgarbage`、不再溢出，并把上限限制为 100 年。
+- `/kick` 不再向玩家显示“你已被封禁”的原版翻译键。
+- 处罚输入会话按玩家去重：重复打开菜单不会让同一条聊天消息同时处罚两个玩家。
+- `/simpunish reload` 现在会真正重载消息、菜单图标、自定义处罚命令与聊天设置。
+
+### 改进
+
+- 新增 `target_name_lower` 列与 `(target_uuid, created_at)` 等索引，按名称解封与历史查询不再全表扫描。
+- 新增 `(created_at, id)` 索引；面板“最近处罚”改为按主键倒序，避免无法命中索引的 filesort。
+- 新增 `history.retention-days`，可定期归档清理过期历史记录。
+- 到达封禁时长的记录现在**永久保留**：过期只把记录标记为失效，不再作为历史归档的删除对象；只有管理员手动解除且超过 `history.retention-days` 的记录才会被清理。历史/详情中自动过期的记录显示为“已过期（系统自动过期）”，管理面板的 `status=expired` / `status=removed` 也按此语义区分。
+- 菜单材质、时长预设改为读取配置；历史页文本、菜单文本与时长/日期文本移入 `messages.yml`，可按需本地化。
+- Velocity 模块移除 Javalin/Jetty/Kotlin 依赖，改用 JDK `HttpServer`，JAR 体积从约 10.8MB 降到约 5.3MB。
+- 全网同步默认间隔调整为 2 秒，并使用变更令牌避免每 500ms 全量拉取生效封禁。
+- 管理面板不再接受 URL 查询参数中的令牌；绑定非回环地址时令牌至少 16 个字符，并对 401/429 做限频审计日志。
+- 数据库连接增加 `socketTimeout`/`connectTimeout`/`tcpKeepAlive`，连接池获取超时默认下调到 3 秒，避免网络黑洞拖死登录检查。
+- 聊天禁言检查改为 UUID/IP 并发查询、共用一个超时预算，并对重复的禁言提示做 5 秒冷却。
+- 新增 `/warn` 对被警告玩家的提示；新增 `cache.mute-negative-expiry-seconds` 降低聊天路径查询频率。
+- 清理大量死代码、反编译残留、未使用配置项与未使用公开方法。
+- 移除旧数据兼容层：不再自动迁移旧 SQLite 文件、不再自动补齐旧表缺少的列、删除已废弃的工具 API；旧库会被明确拒绝并提示人工迁移。
+- 新增 `.gitattributes` 统一行尾，避免 Windows 下混合 CRLF 造成无意义 diff。
+- 新增单元测试覆盖时长解析、消息净化、ResultSet 映射、面板鉴权、限流与配置解析。
+- 新增 `/simpunish status`（数据库连接池、缓存命中率、并发队列、输入会话、生效配置）与 `/simpunish audit [数量]`。
+- 新增 `plugins/SimpMC-Punish/audit.log` 审计日志：处罚创建/解除、清空警告、自定义处罚、配置重载，异步写入并支持 10MB 轮转。
+- `/banlist` 支持 `type:BAN,TEMPBAN` 与 `order:newest|oldest` 过滤与排序。
+- 启动时校验 `config.yml` / `messages.yml` 的未知键并给出相近键建议；历史页现在明确标注“最多 50 条”的上限。
+- Velocity 新增 `/simpmc-punish-velocity reload`（热重载配置、消息、审计与面板；仅 `web.*` 变化时重建面板）。
+- Velocity 新增 `/api/metrics`（Prometheus 文本）、`/api/export`（CSV 导出）与面板分页/状态/类型过滤；静态资源支持 ETag/304。
+- Velocity 变更令牌改为内容哈希（`CRC32`），`expires_at` 等原地修改也能触发全网同步刷新。
+- Velocity 编译目标固定为正式版 `velocity-api 4.4.1`；审计颜色默认改为 `auto`（非终端环境自动关闭）。
+- 重构内部结构：`Punishment` 改为不可变 record，新增 `PunishmentService` / `PlayerLockRegistry` / `MaintenanceService` / `PunishmentNotifier`，数据库层拆出 `ConnectionSource` / `SqlDialect` / `Schema`；新增内存 SQLite 集成测试（处罚创建/读取/分页/归档/解封语义）。
+
+### 升级说明
+
+- Velocity 组件必须在 `plugins/simpmc-punish-velocity/config.yml` 中填写 `database.username` 与 `database.password`；如需远程访问管理面板，请设置 `web.auth-token`。
+- 新增配置项见两个 `config.yml` 的注释；本版本**不再自动迁移旧数据库结构**，升级前请先备份并按需人工迁移数据。
+
+## [3.3.3] - 2026-09-19
+
+### 变更
+
+- Paper/Folia 插件默认使用固定名称为 `data` 的 SQLite 数据库文件，并移除 SQLite 文件名配置。
+- 升级旧版本时，如果存在旧 SQLite 文件且尚不存在 `data`，插件会在首次启动时创建一致性快照迁移；旧版本配置中的自定义 SQLite 文件名也会兼容读取。
+- 修复代理连接的玩家使用 `/unban` 时因 Bukkit 离线 UUID 不一致而无法解除封禁的问题。
+- 需要 Velocity 全网同步时仍可将 `database.type` 显式设置为 `mysql`。
+
+## [3.3.2] - 2026-09-18
+
+### 改进
+
+- 增加 Essentials 风格的 Velocity 控制台处罚审计日志，使用颜色标签区分处罚类型、玩家、执行者、原因和剩余时间。
+- 统一记录拒绝登录、切服拦截、后端 kick 后的全网断开以及跨服同步封禁，避免只看到原版翻译键而难以辨认。
+- 增加 `logging.punishment-actions` 和 `logging.colored-audit` 配置项，玩家断开消息仍始终使用 Minecraft 原版可翻译组件。
+
 ## [3.3.1] - 2026-09-13
 
 ### 移除

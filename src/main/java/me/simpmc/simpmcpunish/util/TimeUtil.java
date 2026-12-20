@@ -2,100 +2,113 @@ package me.simpmc.simpmcpunish.util;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.util.concurrent.TimeUnit;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Duration parsing helpers.
+ *
+ * <p>The parser accepts the concatenated form used by the plugin's commands,
+ * for example {@code 30m}, {@code 6h}, {@code 7d}, {@code 1h30m}. Every part
+ * must match the {@code <number><unit>} syntax and the whole input must be
+ * consumed, otherwise the duration is rejected. Results are capped to
+ * {@link #MAX_DURATION_MILLIS} so callers never have to deal with overflow.</p>
+ */
 public final class TimeUtil {
-    private static final Pattern TIME_PATTERN = Pattern.compile("(\\d+)([smhdwMy])");
+    /** Sentinel returned when a duration is invalid or means "permanent". */
+    public static final long INVALID = -1L;
+
+    /** Upper bound for temporary punishments: 100 years. */
+    public static final long MAX_DURATION_MILLIS = Duration.ofDays(365L * 100L).toMillis();
+
+    private static final Pattern SEGMENT = Pattern.compile("(\\d{1,9})([smhdwMy])");
+    private static final Pattern PERMANENT = Pattern.compile("(?i)permanent|perm|forever|-1|永久");
+
+    private static final long SECOND = 1000L;
+    private static final long MINUTE = 60L * SECOND;
+    private static final long HOUR = 60L * MINUTE;
+    private static final long DAY = 24L * HOUR;
+    private static final long WEEK = 7L * DAY;
+    private static final long MONTH = 30L * DAY;
+    private static final long YEAR = 365L * DAY;
 
     private TimeUtil() {
     }
 
-    public static long parseDuration(String input) {
-        if (input == null || input.isEmpty()) {
-            return -1L;
+    /**
+     * Parses a temporary duration.
+     *
+     * @return milliseconds greater than zero, or {@link #INVALID} when the input
+     *         is blank, malformed, zero-length or denotes a permanent duration
+     */
+    public static long parseDurationMillis(String input) {
+        if (input == null) {
+            return INVALID;
         }
-        if (input.equalsIgnoreCase("permanent") || input.equalsIgnoreCase("perm") || input.equals("-1") || input.equals("永久")) {
-            return -1L;
+        String value = input.trim();
+        if (value.isEmpty() || isPermanent(value)) {
+            return INVALID;
         }
-        Matcher matcher = TIME_PATTERN.matcher(input);
-        long totalMillis = 0L;
-        boolean found = false;
+        Matcher matcher = SEGMENT.matcher(value);
+        long total = 0L;
+        int consumed = 0;
         while (matcher.find()) {
-            String unit;
-            found = true;
-            long value = Long.parseLong(matcher.group(1));
-            totalMillis += (switch (unit = matcher.group(2)) {
-                case "s" -> TimeUnit.SECONDS.toMillis(value);
-                case "m" -> TimeUnit.MINUTES.toMillis(value);
-                case "h" -> TimeUnit.HOURS.toMillis(value);
-                case "d" -> TimeUnit.DAYS.toMillis(value);
-                case "w" -> TimeUnit.DAYS.toMillis(value * 7L);
-                case "M" -> TimeUnit.DAYS.toMillis(value * 30L);
-                case "y" -> TimeUnit.DAYS.toMillis(value * 365L);
-                default -> 0L;
-            });
+            if (matcher.start() != consumed) {
+                return INVALID;
+            }
+            consumed = matcher.end();
+            long amount;
+            try {
+                amount = Long.parseLong(matcher.group(1));
+            } catch (NumberFormatException exception) {
+                return INVALID;
+            }
+            long unitMultiplier = switch (matcher.group(2)) {
+                case "s" -> SECOND;
+                case "m" -> MINUTE;
+                case "h" -> HOUR;
+                case "d" -> DAY;
+                case "w" -> WEEK;
+                case "M" -> MONTH;
+                case "y" -> YEAR;
+                default -> -1L;
+            };
+            if (unitMultiplier < 0L) {
+                return INVALID;
+            }
+            try {
+                total = Math.addExact(total, Math.multiplyExact(amount, unitMultiplier));
+            } catch (ArithmeticException overflow) {
+                return INVALID;
+            }
+            if (total > MAX_DURATION_MILLIS) {
+                return INVALID;
+            }
         }
-        return found ? totalMillis : -1L;
+        if (consumed == 0 || consumed != value.length() || total <= 0L) {
+            return INVALID;
+        }
+        return total;
     }
 
-    public static String formatDuration(long millis) {
-        String result;
-        if (millis < 0L) {
-            return "永久";
-        }
-        if (millis == 0L) {
-            return "已过期";
-        }
-        Duration duration = Duration.ofMillis(millis);
-        long days = duration.toDays();
-        long hours = duration.toHoursPart();
-        long minutes = duration.toMinutesPart();
-        long seconds = duration.toSecondsPart();
-        StringBuilder sb = new StringBuilder();
-        if (days > 0L) {
-            sb.append(days).append("天 ");
-        }
-        if (hours > 0L) {
-            sb.append(hours).append("小时 ");
-        }
-        if (minutes > 0L) {
-            sb.append(minutes).append("分钟 ");
-        }
-        if (seconds > 0L && days == 0L) {
-            sb.append(seconds).append("秒");
-        }
-        return (result = sb.toString().trim()).isEmpty() ? "< 1 秒" : result;
+    /** Returns whether the token denotes a permanent duration. */
+    public static boolean isPermanent(String input) {
+        return input != null && PERMANENT.matcher(input.trim()).matches();
     }
 
-    public static String formatRemaining(Instant expiresAt) {
-        if (expiresAt == null) {
-            return "永久";
-        }
-        long remaining = expiresAt.toEpochMilli() - Instant.now().toEpochMilli();
-        if (remaining <= 0L) {
-            return "已过期";
-        }
-        return TimeUtil.formatDuration(remaining);
-    }
-
-    public static String formatDate(Instant instant) {
-        if (instant == null) {
-            return "从不";
-        }
-        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault());
-        return formatter.format(instant);
-    }
-
+    /** Converts a parsed duration into an expiry instant, or {@code null} for permanent. */
     public static Instant getExpiryInstant(long durationMillis) {
-        if (durationMillis < 0L) {
+        if (durationMillis <= 0L) {
             return null;
         }
         return Instant.now().plusMillis(durationMillis);
     }
+
+    /** Parses a duration from user input and returns an expiry instant. */
+    public static Optional<Instant> parseExpiry(String input) {
+        long millis = parseDurationMillis(input);
+        return millis <= 0L ? Optional.empty() : Optional.of(Instant.now().plusMillis(millis));
+    }
+
 }
-
-

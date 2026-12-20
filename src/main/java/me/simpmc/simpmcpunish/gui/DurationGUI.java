@@ -1,80 +1,96 @@
 package me.simpmc.simpmcpunish.gui;
 
-import java.util.List;
-import me.simpmc.simpmcpunish.SimpMCPunish;
-import me.simpmc.simpmcpunish.gui.CustomDurationHandler;
-import me.simpmc.simpmcpunish.gui.PunishmentGUI;
-import me.simpmc.simpmcpunish.gui.ReasonInputHandler;
 import fr.mrmicky.fastinv.FastInv;
-import fr.mrmicky.fastinv.ItemBuilder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import me.simpmc.simpmcpunish.SimpMCPunish;
 import me.simpmc.simpmcpunish.model.PunishmentType;
-import me.simpmc.simpmcpunish.util.MessageUtil;
 import me.simpmc.simpmcpunish.util.MessagesManager;
+import me.simpmc.simpmcpunish.util.Placeholder;
 import me.simpmc.simpmcpunish.util.TimeUtil;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
-public class DurationGUI
-extends FastInv {
-    private static ItemStack GLASS_PANE;
-    private static ItemStack BACK_BUTTON;
-    private static ItemStack PERM_ITEM;
-    private static ItemStack CUSTOM_ITEM;
-    private static ItemStack HOUR_1;
-    private static ItemStack HOURS_6;
-    private static ItemStack DAY_1;
-    private static ItemStack DAYS_3;
-    private static ItemStack WEEK_1;
-    private static ItemStack DAYS_30;
-    private static ItemStack DAYS_90;
-    private static long DURATION_1H;
-    private static long DURATION_6H;
-    private static long DURATION_1D;
-    private static long DURATION_3D;
-    private static long DURATION_7D;
-    private static long DURATION_30D;
-    private static long DURATION_90D;
+/**
+ * Duration selection menu for temporary punishments.
+ *
+ * <p>The preset buttons are generated from {@code config.yml}
+ * {@code durations.presets}: adding or removing an entry immediately changes the
+ * menu, and the generic {@code gui.duration.items.preset} name/lore template is
+ * reused for every button.</p>
+ */
+public class DurationGUI extends FastInv {
+    private static final int[] PRESET_SLOTS = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 23, 24, 25};
+    private static final Set<String> WARNED_PRESETS = ConcurrentHashMap.newKeySet();
+
+    private static volatile ItemStack glassPane;
+    private static volatile ItemStack backItem;
+    private static volatile ItemStack permanentItem;
+    private static volatile ItemStack customItem;
+    private static volatile List<Preset> presets = List.of();
+
+    /** One generated duration preset button. */
+    private record Preset(long durationMillis, ItemStack item) {
+    }
+
     private final SimpMCPunish plugin;
     private final Player staff;
     private final OfflinePlayer target;
     private final PunishmentType type;
 
     public static void initializeIcons() {
-        MessagesManager msg = SimpMCPunish.getInstance().getMessagesManager();
-        DURATION_1H = TimeUtil.parseDuration("1h");
-        DURATION_6H = TimeUtil.parseDuration("6h");
-        DURATION_1D = TimeUtil.parseDuration("1d");
-        DURATION_3D = TimeUtil.parseDuration("3d");
-        DURATION_7D = TimeUtil.parseDuration("7d");
-        DURATION_30D = TimeUtil.parseDuration("30d");
-        DURATION_90D = TimeUtil.parseDuration("90d");
-        GLASS_PANE = new ItemBuilder(Material.GRAY_STAINED_GLASS_PANE).name(" ").build();
-        List<String> backLore = msg.getMessageList("gui.duration.items.back.lore");
-        BACK_BUTTON = new ItemBuilder(Material.ARROW).name(MessageUtil.colorize(msg.getMessage("gui.duration.items.back.name"))).lore((String[])backLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        List<String> permLore = msg.getMessageList("gui.duration.items.permanent.lore");
-        PERM_ITEM = new ItemBuilder(Material.BEDROCK).name(MessageUtil.colorize(msg.getMessage("gui.duration.items.permanent.name"))).lore((String[])permLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        List<String> customLore = msg.getMessageList("gui.duration.items.custom.lore");
-        CUSTOM_ITEM = new ItemBuilder(Material.NAME_TAG).name(MessageUtil.colorize(msg.getMessage("gui.duration.items.custom.name"))).lore((String[])customLore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
-        HOUR_1 = DurationGUI.createDurationItem(msg, "1h", Material.LIME_DYE, DURATION_1H);
-        HOURS_6 = DurationGUI.createDurationItem(msg, "6h", Material.YELLOW_DYE, DURATION_6H);
-        DAY_1 = DurationGUI.createDurationItem(msg, "1d", Material.ORANGE_DYE, DURATION_1D);
-        DAYS_3 = DurationGUI.createDurationItem(msg, "3d", Material.RED_DYE, DURATION_3D);
-        WEEK_1 = DurationGUI.createDurationItem(msg, "7d", Material.PURPLE_DYE, DURATION_7D);
-        DAYS_30 = DurationGUI.createDurationItem(msg, "30d", Material.MAGENTA_DYE, DURATION_30D);
-        DAYS_90 = DurationGUI.createDurationItem(msg, "90d", Material.BLUE_DYE, DURATION_90D);
+        SimpMCPunish plugin = SimpMCPunish.getInstance();
+        if (plugin == null) {
+            return;
+        }
+        MessagesManager messages = plugin.getMessagesManager();
+        glassPane = GuiItems.item(GuiItems.material("gui.duration.items.glass-pane.material",
+                        Material.GRAY_STAINED_GLASS_PANE),
+                Component.text(" "), List.of());
+        backItem = buildItem(messages, "gui.duration.items.back", Material.ARROW);
+        permanentItem = buildItem(messages, "gui.duration.items.permanent", Material.BEDROCK);
+        customItem = buildItem(messages, "gui.duration.items.custom", Material.NAME_TAG);
+        Material presetMaterial = GuiItems.material("gui.duration.items.preset.material", Material.CLOCK);
+        List<Preset> built = new ArrayList<>();
+        for (String rawPreset : plugin.getConfig().getStringList("durations.presets")) {
+            if (rawPreset == null || rawPreset.isBlank()) {
+                continue;
+            }
+            long durationMillis = TimeUtil.parseDurationMillis(rawPreset);
+            if (durationMillis <= 0L) {
+                if (WARNED_PRESETS.add(rawPreset)) {
+                    plugin.getLogger().warning("忽略无效的菜单时长预设: " + rawPreset);
+                }
+                continue;
+            }
+            String formatted = plugin.getPunishmentManager().durationText().format(durationMillis);
+            Component name = messages.message("gui.duration.items.preset.name",
+                    Placeholder.of("{duration}", formatted),
+                    Placeholder.of("{raw}", rawPreset));
+            List<Component> lore = messages.messageList("gui.duration.items.preset.lore",
+                    Placeholder.of("{duration}", formatted),
+                    Placeholder.of("{raw}", rawPreset));
+            built.add(new Preset(durationMillis, GuiItems.item(presetMaterial, name, lore)));
+        }
+        presets = List.copyOf(built);
     }
 
-    private static ItemStack createDurationItem(MessagesManager msg, String key, Material material, long durationMs) {
-        String name = msg.getMessage("gui.duration.items." + key + ".name");
-        List<String> lore = msg.getMessageList("gui.duration.items." + key + ".lore", "{duration}", TimeUtil.formatDuration(durationMs));
-        return new ItemBuilder(material).name(MessageUtil.colorize(name)).lore((String[])lore.stream().map(MessageUtil::colorize).toArray(String[]::new)).build();
+    private static ItemStack buildItem(MessagesManager messages, String basePath, Material fallback) {
+        Material material = GuiItems.material(basePath + ".material", fallback);
+        return GuiItems.item(material,
+                messages.message(basePath + ".name"),
+                messages.messageList(basePath + ".lore"));
     }
 
     public DurationGUI(SimpMCPunish plugin, Player staff, OfflinePlayer target, PunishmentType type) {
-        super(36, MessageUtil.colorize(plugin.getMessagesManager().getMessage("gui.duration.title", "{player}", target.getName())));
+        super(holder -> Bukkit.createInventory(holder, 36, plugin.getMessagesManager().message(
+                "gui.duration.title", Placeholder.of("{player}", GuiItems.displayName(target)))));
         this.plugin = plugin;
         this.staff = staff;
         this.target = target;
@@ -82,51 +98,58 @@ extends FastInv {
     }
 
     public void build() {
-        MessagesManager msg = this.plugin.getMessagesManager();
-        for (int i = 0; i < 9; ++i) {
-            this.setItem(i, GLASS_PANE);
-            this.setItem(27 + i, GLASS_PANE);
+        if (glassPane == null) {
+            initializeIcons();
         }
-        this.setItem(10, HOUR_1, e -> this.selectDuration(DURATION_1H));
-        this.setItem(11, HOURS_6, e -> this.selectDuration(DURATION_6H));
-        this.setItem(12, DAY_1, e -> this.selectDuration(DURATION_1D));
-        this.setItem(13, DAYS_3, e -> this.selectDuration(DURATION_3D));
-        this.setItem(14, WEEK_1, e -> this.selectDuration(DURATION_7D));
-        this.setItem(15, DAYS_30, e -> this.selectDuration(DURATION_30D));
-        this.setItem(16, DAYS_90, e -> this.selectDuration(DURATION_90D));
-        this.setItem(22, PERM_ITEM, e -> {
-            PunishmentType permType;
-            this.staff.closeInventory();
-            PunishmentType punishmentType = permType = this.type == PunishmentType.TEMPBAN ? PunishmentType.BAN : PunishmentType.MUTE;
-            if (!this.staff.hasPermission(permType.getPermission())) {
-                this.staff.sendMessage(MessageUtil.toComponent(msg.getMessage("input.custom-duration.no-permission-permanent")));
-                return;
-            }
-            new ReasonInputHandler(this.plugin, this.staff, this.target, permType, -1L).start();
-        });
-        this.setItem(31, CUSTOM_ITEM, e -> {
-            this.staff.closeInventory();
-            new CustomDurationHandler(this.plugin, this.staff, this.target, this.type).start();
-        });
-        this.setItem(27, BACK_BUTTON, e -> PunishmentGUI.openAsync(this.plugin, this.staff, this.target));
+        for (int i = 0; i < 9; i++) {
+            this.setItem(i, glassPane);
+            this.setItem(27 + i, glassPane);
+        }
+        List<Preset> currentPresets = presets;
+        for (int i = 0; i < currentPresets.size() && i < PRESET_SLOTS.length; i++) {
+            Preset preset = currentPresets.get(i);
+            this.setItem(PRESET_SLOTS[i], preset.item(), event -> this.selectDuration(preset.durationMillis()));
+        }
+        this.setItem(22, permanentItem, event -> this.selectPermanent());
+        this.setItem(31, customItem, event -> this.startCustomDuration());
+        this.setItem(27, backItem, event -> PunishmentGUI.openAsync(this.plugin, this.staff, this.target));
     }
 
-    private void selectDuration(long durationMs) {
+    private void selectDuration(long durationMillis) {
         this.staff.closeInventory();
-        new ReasonInputHandler(this.plugin, this.staff, this.target, this.type, durationMs).start();
+        new ReasonInputHandler(this.plugin, this.staff, this.target, this.type, durationMillis).start();
     }
 
+    private void selectPermanent() {
+        this.staff.closeInventory();
+        PunishmentType permanentType = switch (this.type) {
+            case TEMPBAN -> PunishmentType.BAN;
+            case TEMPMUTE -> PunishmentType.MUTE;
+            default -> this.type;
+        };
+        if (!this.staff.hasPermission(permanentType.getPermission())) {
+            this.staff.sendMessage(this.plugin.getMessagesManager().message("input.custom-duration.no-permission-permanent"));
+            return;
+        }
+        new ReasonInputHandler(this.plugin, this.staff, this.target, permanentType, -1L).start();
+    }
+
+    private void startCustomDuration() {
+        this.staff.closeInventory();
+        new CustomDurationHandler(this.plugin, this.staff, this.target, this.type).start();
+    }
+
+    /** Opens this menu for the staff member it was created for. */
     public void open() {
         this.open(this.staff);
     }
 
+    /** Builds and opens the menu on the staff member's own thread. */
     public static void openAsync(SimpMCPunish plugin, Player staff, OfflinePlayer target, PunishmentType type) {
-        plugin.getSchedulerManager().runAsync(() -> {
+        plugin.getSchedulerManager().runForEntity(staff, () -> {
             DurationGUI gui = new DurationGUI(plugin, staff, target, type);
             gui.build();
-            plugin.getSchedulerManager().runForEntity((Entity)staff, gui::open);
+            gui.open();
         });
     }
 }
-
-
