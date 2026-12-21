@@ -1,7 +1,7 @@
 name: SimpMC-Punish
 version: '${project.version}'
 main: me.simpmc.simpmcpunish.SimpMCPunish
-authors: [ GPT5.5, Minecraft0122, SimpMC ]
+authors: [ Minecraft0122 ]
 description: 面向 Minecraft 服务器的专业处罚管理插件
 load: STARTUP
 
