@@ -40,7 +40,7 @@ import org.slf4j.Logger;
         name = "SimpMC-Punish Velocity",
         version = "3.4.0",
         description = "SimpMC-Punish 的 Velocity 全网处罚执行与管理面板",
-        authors = {"GPT5.5", "Minecraft0122", "SimpMC"})
+        authors = {"Minecraft0122"})
 public final class SimpMCPunishVelocity {
     private static final int MAX_LOGIN_LOG_ENTRIES = 4096;
     private static final String COMMAND_NAME = "simpmc-punish-velocity";

@@ -1,6 +1,6 @@
 # SimpMC-Punish
 
-SimpMC-Punish 是面向 Minecraft 服务器的处罚管理插件，作者为 GPT5.5、Minecraft0122、SimpMC。
+SimpMC-Punish 是面向 Minecraft 服务器的处罚管理插件，作者为 Minecraft0122。
 
 本仓库包含两个运行组件：
 
